@@ -1,0 +1,51 @@
+<details #menu class="site-menu">
+  <summary #toggle class="site-menu__toggle" aria-controls="site-menu-links">
+    <svg
+      aria-hidden="true"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+    >
+      <path class="site-menu__bars" d="M3 5h18M3 12h18M3 19h18" />
+      <path class="site-menu__cross" d="m5 5 14 14M19 5 5 19" />
+    </svg>
+    Меню
+  </summary>
+  <ul id="site-menu-links" class="site-menu__list">
+    @for (link of links; track link.path) {
+      <li>
+        <a
+          class="site-menu__link"
+          [routerLink]="link.path"
+          routerLinkActive="site-menu__link--active"
+          [routerLinkActiveOptions]="{
+            paths: 'exact',
+            queryParams: 'ignored',
+            fragment: 'ignored',
+            matrixParams: 'ignored',
+          }"
+          ariaCurrentWhenActive="page"
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path [attr.d]="link.icon" />
+          </svg>
+          {{ link.label }}
+        </a>
+      </li>
+    }
+  </ul>
+</details>

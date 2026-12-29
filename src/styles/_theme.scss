@@ -1,0 +1,21 @@
+@forward 'palette';
+
+$text: 'Segoe UI', Arial, sans-serif;
+$heading: Georgia, serif;
+$body-size: 1rem;
+$small-size: 0.875rem;
+$title-size: 2rem;
+$subtitle-size: 1.5rem;
+
+$space-1: 0.25rem;
+$space-2: 0.5rem;
+$space-3: 0.75rem;
+$space-4: 1rem;
+$space-6: 1.5rem;
+$space-8: 2rem;
+
+$control-radius: 0.625rem;
+$control-height: 2.75rem;
+
+// E02 / F13. Поріг поля залежить від ширини в CSS-пікселях, а не від кегля.
+$board-wide: 1024px;

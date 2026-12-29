@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420" fill="none">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#f9d88d"/>
+      <stop offset="1" stop-color="#d49b45"/>
+    </linearGradient>
+    <linearGradient id="wall" x2="0.3" y2="1">
+      <stop stop-color="#307061"/>
+      <stop offset="1" stop-color="#103d34"/>
+    </linearGradient>
+    <pattern id="windows" width="10" height="14" patternUnits="userSpaceOnUse">
+      <path stroke="#f4c566" stroke-width="3" d="M3 2v6" opacity=".67"/>
+    </pattern>
+    <pattern id="ribs" width="7" height="10" patternUnits="userSpaceOnUse">
+      <path stroke="#f7da96" stroke-width="1.5" d="M3 0v10" opacity=".8"/>
+    </pattern>
+    <pattern id="shade" width="9" height="7" patternUnits="userSpaceOnUse">
+      <path stroke="#659482" d="M0 1h9"/>
+    </pattern>
+    <path id="star" d="M0-8Q1-1 7 0 1 1 0 8-1 1-7 0-1-1 0-8" fill="#f9d88d"/>
+    <g id="tree" fill="#0b332e" stroke="#c6ae68">
+      <path d="M0 0v-15M0-10Q-17-11 0-37 17-11 0-10Z"/>
+    </g>
+  </defs>
+  <circle cx="320" cy="211" r="143" stroke="#f4c566" opacity=".45"/>
+  <circle cx="320" cy="211" r="132" stroke="#f4c566" stroke-dasharray="1 6" stroke-width="4" opacity=".5"/>
+  <circle cx="320" cy="211" r="119" fill="url(#sun)"/>
+  <path stroke="#efd28d" opacity=".65" d="M88 185h78m-48-7h89m-18 7h18M426 96h52m-23-6h64M295 56h22m-11-11v22M97 235h40m333-75h76m-92 7h55"/>
+  <use href="#star" x="133" y="128"/>
+  <use href="#star" x="482" y="139"/>
+  <use href="#star" x="241" y="57"/>
+  <use href="#star" x="534" y="203"/>
+  <path stroke="#f4c566" stroke-width="3" stroke-linecap="round" d="M168 145h0m-73 58h0m322-138h0m-214 40h0m310 10h0m-368 98h0"/>
+  <path fill="#467b68" d="M79 319v-44h29v-25h35v-36h30v26h37v-89h17v-9h26v54h40v-28h19v-32h19v55h29v-25h47v43h33v-24h16v-7h12v7h14v56h40v-21h21v59h24v40Z"/>
+  <g stroke="#e5c77f" stroke-linejoin="round" stroke-width="1.5">
+    <path fill="#184c42" d="M137 325V191l42-28 24 21v141Z"/>
+    <path fill="url(#shade)" d="M179 163v162h24V184Z"/>
+    <path fill="url(#windows)" d="M145 325V197l26-18v146"/>
+    <path fill="url(#wall)" d="M225 321V181h9v-12h12v-13h10v-10h10v10h10v13h12v12h8v140Z"/>
+    <path fill="url(#ribs)" d="M235 321V194h50v127"/>
+    <path d="M261 146v-27m-27 62h54m-40-12h26"/>
+    <path fill="#0b332e" d="M303 326V128h9v-18h9V91h10V72h8l8-35 8 35h8v19h10v19h9v18h9v198Z"/>
+    <path fill="url(#wall)" d="M303 326V128h9v-18h9V91h10V72h9l7-35v289Z"/>
+    <path d="M347 37V13m-16 78h32m-42 19h52m-61 18h70"/>
+    <path fill="url(#ribs)" d="M312 312V138h26v174"/>
+    <path fill="url(#windows)" d="M356 312V138h26v174"/>
+    <path fill="#0b332e" d="M414 318V154l22-15 39 22v157Z"/>
+    <path fill="url(#wall)" d="M436 139v179h39V161Z"/>
+    <path fill="url(#ribs)" d="M443 309V156l25 12v141M421 310V162l8-6v154"/>
+    <path fill="#174d40" d="M365 319v-86h10v-11h12v-8h13v8h12v11h10v86Z"/>
+    <path fill="url(#windows)" d="M374 314v-71h39v71"/>
+    <path fill="#103d34" d="M106 325v-59h38v-24h47v83m279 0v-94h36v36h27v58"/>
+    <path fill="url(#shade)" d="M150 324v-76h34v76m293 0v-86h23v86"/>
+    <path fill="#103d34" d="M175 329v-62h118v62Z"/>
+    <path fill="#0b332e" d="m166 268 68-32 68 32Zm10 7h116m-116 40h116"/>
+    <path stroke-width="4" d="M187 280v30m15-30v30m16-30v30m16-30v30m16-30v30m16-30v30m15-30v30"/>
+    <circle cx="234" cy="255" r="6"/>
+  </g>
+  <use href="#tree" x="87" y="329"/>
+  <use href="#tree" x="119" y="329"/>
+  <use href="#tree" x="160" y="329"/>
+  <use href="#tree" x="538" y="329"/>
+  <use href="#tree" x="556" y="329"/>
+  <g stroke="#e5c77f" stroke-width="1.5" stroke-linejoin="round">
+    <path fill="#0a332c" d="M69 331v-10h480v10Z"/>
+    <path fill="#103d34" d="M307 339v-68h14v68m164 0v-68h14v68"/>
+    <path d="M243 321q47-7 65-45m13 0q82 74 164 0m14 0q24 35 67 45M346 296v25m23-14v14m23-9v9m23-9v9m23-14v14m23-25v25M286 303v18m235-18v18M42 339h533"/>
+  </g>
+  <path stroke="#ecc871" stroke-linecap="round" opacity=".75" d="M73 348h102m22 0h131m47 0h117m22 0h33M142 357h98m11 0h49m40 0h89m24 0h37M97 366h57m25 0h26m10 0h116m34 0h42m28 0h85M154 375h137m30 0h98m20 0h26m-244 9h78m51 0h34"/>
+</svg>

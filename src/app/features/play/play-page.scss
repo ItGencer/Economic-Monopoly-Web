@@ -1,0 +1,85 @@
+@use '../../../styles/theme' as t;
+
+:host {
+  display: block;
+  padding-block: t.$space-2;
+}
+
+h1 {
+  margin: 0 0 t.$space-4;
+  font-size: clamp(1.125rem, 13cqi, 2rem);
+}
+
+.play {
+  max-inline-size: 25rem;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 700;
+  color: t.$gold;
+  font-size: 1.125rem;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-block: t.$space-4 t.$space-1;
+}
+
+.field,
+.button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 3rem;
+}
+
+.field-error {
+  background: t.$cream;
+  border-inline-start: t.$space-1 solid t.$error;
+  border-radius: t.$space-1;
+  margin: t.$space-2 0 0;
+  padding: t.$space-2 t.$space-3;
+  font-size: t.$small-size;
+}
+
+small,
+.play__info {
+  display: block;
+  margin: t.$space-2 0 0;
+  color: t.$subtle;
+  font-size: t.$small-size;
+}
+
+.button {
+  margin-block: t.$space-6 t.$space-3;
+  border-color: t.$gold;
+}
+
+.play__result {
+  padding-inline-start: t.$space-3;
+  border-inline-start: 3px solid t.$gold;
+}
+
+.play__switch {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: t.$control-height;
+  margin-block-start: t.$space-2;
+  color: t.$gold;
+  font-weight: 600;
+}
+
+@container (width < 18rem) {
+  .field,
+  .button {
+    padding-inline: t.$space-1;
+  }
+}

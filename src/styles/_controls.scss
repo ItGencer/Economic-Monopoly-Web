@@ -1,0 +1,72 @@
+@use 'theme' as t;
+
+.button,
+.field {
+  max-inline-size: 100%;
+  min-block-size: t.$control-height;
+  padding: t.$space-2 t.$space-4;
+  border: 2px solid t.$ink;
+  border-radius: t.$control-radius;
+}
+
+.button {
+  font-weight: 700;
+  color: t.$cream;
+  background: t.$ink;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  &--accent {
+    color: t.$ink;
+    background: t.$gold;
+  }
+
+  @media (hover: hover) {
+    &:enabled:hover {
+      color: t.$cream;
+      background: t.$hover;
+      text-decoration: underline;
+      text-underline-offset: 0.18em;
+    }
+  }
+
+  &:enabled:active {
+    color: t.$ink;
+    background: t.$cream;
+  }
+
+  &:disabled {
+    color: t.$muted;
+    background: t.$subtle;
+    border-color: currentColor;
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+
+  &:disabled[aria-busy='true'] {
+    border-style: solid;
+    cursor: progress;
+  }
+}
+
+.field {
+  min-inline-size: 0;
+  color: t.$ink;
+  background: t.$cream;
+  border-color: t.$muted;
+
+  &::placeholder {
+    color: t.$muted;
+    opacity: 1;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: t.$error;
+  }
+}
+
+.field-error {
+  color: t.$error;
+  font-weight: 600;
+}

@@ -1,0 +1,158 @@
+@use '../styles/theme' as t;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  min-block-size: 100svh;
+  max-inline-size: 74rem;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, t.$space-8);
+}
+
+.site-header,
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: t.$space-3;
+  padding-block: clamp(t.$space-4, 3vw, t.$space-8);
+}
+
+.site-header {
+  position: relative;
+  z-index: 1;
+
+  &__brand {
+    display: flex;
+    flex: 1 1 10rem;
+    max-inline-size: max-content;
+    align-items: center;
+    gap: t.$space-2;
+    min-block-size: t.$control-height;
+    color: t.$ink;
+    font: bold 1.25rem t.$heading;
+    letter-spacing: -0.03em;
+    text-decoration: none;
+    border-radius: t.$space-1;
+  }
+
+  img {
+    flex: none;
+    width: clamp(2.5rem, 5vw, 3rem);
+    height: auto;
+  }
+
+  nav {
+    margin-inline-start: auto;
+  }
+}
+
+.site-main {
+  &:has(> emw-rules-page) {
+    display: block;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    color: t.$ink;
+
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+
+  position: relative;
+  margin-block: auto;
+  padding: t.$space-6 t.$space-6 min(68%, 22rem);
+  color: t.$cream;
+  background: radial-gradient(ellipse at 75% 45%, t.$hover, t.$ink 68%);
+  border-radius: t.$space-4;
+  box-shadow: 0 0.75rem 2rem rgba(t.$ink, 0.1);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: t.$space-2;
+    border: 1px solid rgba(t.$gold, 0.5);
+    border-radius: t.$space-2;
+    pointer-events: none;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: t.$space-4 t.$space-2 0;
+    background: url('./skyline.svg') center bottom / min(100%, 32rem) auto no-repeat;
+    pointer-events: none;
+  }
+}
+
+.site-footer {
+  color: t.$muted;
+  border-block-start: 1px solid rgba(t.$ink, 0.2);
+  margin-block-start: t.$space-8;
+  padding-block: t.$space-4;
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: t.$space-2;
+    min-block-size: t.$control-height;
+    color: t.$ink;
+    font-size: t.$small-size;
+    font-weight: 600;
+  }
+}
+
+@container (width < 18rem) {
+  .site-header,
+  .site-footer,
+  .site-header__brand {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .site-header__brand {
+    flex: none;
+  }
+
+  .site-header nav {
+    margin-inline: auto;
+  }
+
+  .site-main {
+    padding-inline: 16px;
+
+    &::before {
+      inset: 6px;
+    }
+  }
+}
+
+@container (min-width: 33rem) {
+  .site-header__brand {
+    font-size: t.$subtitle-size;
+    gap: t.$space-3;
+  }
+}
+
+@container (min-width: 48rem) {
+  .site-main {
+    display: grid;
+    align-content: center;
+    min-block-size: clamp(24rem, 53svh, 32rem);
+    padding: t.$space-8 51% t.$space-8 6%;
+
+    &::after {
+      inset-inline-start: 48%;
+      background-size: contain;
+      background-position: center;
+    }
+
+    &::before {
+      inset: t.$space-3;
+    }
+  }
+}

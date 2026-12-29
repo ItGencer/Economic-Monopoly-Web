@@ -1,0 +1,25 @@
+@use '../../../styles/theme' as t;
+
+.games {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: t.$space-2;
+    padding-block: t.$space-2;
+    border-block-start: 1px solid rgba(t.$cream, 0.35);
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: t.$control-height;
+      color: t.$gold;
+      font-weight: 600;
+    }
+  }
+}

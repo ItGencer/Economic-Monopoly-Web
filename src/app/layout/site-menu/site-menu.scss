@@ -1,0 +1,116 @@
+@use '../../../styles/theme' as t;
+
+:host {
+  display: block;
+}
+
+.site-menu {
+  &__toggle,
+  &__link {
+    display: flex;
+    align-items: center;
+    gap: t.$space-3;
+    min-block-size: t.$control-height;
+    padding: t.$space-3 t.$space-4;
+    border-radius: t.$control-radius;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  svg {
+    flex: none;
+  }
+
+  &__toggle {
+    list-style: none;
+    background: t.$ink;
+    color: t.$cream;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    svg {
+      color: t.$gold;
+    }
+
+    &:hover {
+      background: t.$hover;
+    }
+  }
+
+  &:not([open]) &__cross,
+  &[open] &__bars {
+    display: none;
+  }
+
+  &__list {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% - #{t.$space-2});
+    inline-size: min(100%, 21rem);
+    margin: 0;
+    padding: t.$space-3;
+    list-style: none;
+    background: t.$cream;
+    border: 1px solid rgba(t.$ink, 0.2);
+    border-radius: t.$space-4;
+    box-shadow: 0 t.$space-3 t.$space-8 rgba(t.$ink, 0.2);
+  }
+
+  li + li {
+    margin-block-start: t.$space-2;
+  }
+
+  &__link {
+    text-decoration: none;
+
+    &:hover {
+      background: t.$subtle;
+      text-decoration: underline;
+    }
+
+    &--active {
+      background: t.$ink;
+      color: t.$cream;
+      font-weight: 700;
+
+      &::after {
+        content: '';
+        flex: none;
+        margin-inline-start: auto;
+        inline-size: 0.45rem;
+        block-size: 0.8rem;
+        border: solid t.$gold;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+
+      &:hover {
+        background: t.$hover;
+      }
+    }
+  }
+}
+
+// Залишаємо місце для слів, коли текст збільшено на вузькому екрані.
+@container (width < 18rem) {
+  .site-menu__list,
+  .site-menu__link {
+    padding: t.$space-1;
+  }
+
+  .site-menu__link {
+    justify-content: center;
+    text-align: center;
+
+    svg,
+    &--active::after {
+      display: none;
+    }
+
+    &--active {
+      text-decoration: underline;
+    }
+  }
+}

@@ -1,0 +1,227 @@
+@use '../../../styles/theme' as t;
+
+:host {
+  display: block;
+}
+
+.rules__banner {
+  position: relative;
+  padding: t.$space-6;
+  border-radius: t.$space-4;
+  background: radial-gradient(ellipse at 75% 45%, t.$hover, t.$ink 68%);
+  color: t.$cream;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: t.$space-2;
+    border: 1px solid rgba(t.$gold, 0.55);
+    border-radius: t.$space-2;
+    pointer-events: none;
+  }
+
+  h1 {
+    margin: 0 0 t.$space-2;
+    font-size: clamp(1.5rem, 6cqi, 2.75rem);
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    margin: 0;
+    max-inline-size: 56ch;
+    line-height: 1.55;
+  }
+}
+
+.rules__layout {
+  display: grid;
+  gap: t.$space-8;
+  margin-block-start: t.$space-8;
+}
+
+h2,
+h3,
+dt {
+  margin: 0;
+  scroll-margin-block-start: t.$space-6;
+}
+
+h2 {
+  font-size: clamp(1.375rem, 4cqi, 2rem);
+}
+
+h3 {
+  margin-block-start: t.$space-6;
+}
+
+.contents {
+  align-self: start;
+  padding: t.$space-4;
+  background: t.$cream;
+  border: 1px solid rgba(t.$ink, 0.2);
+  border-radius: t.$control-radius;
+
+  h2 {
+    font-size: 1.25rem;
+    margin-block-end: t.$space-2;
+  }
+
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: topic;
+  }
+
+  li {
+    counter-increment: topic;
+    border-block-start: 1px solid rgba(t.$ink, 0.14);
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: t.$space-3;
+    min-block-size: t.$control-height;
+    padding-block: t.$space-2;
+    font-weight: 600;
+    text-decoration: none;
+
+    &::before {
+      content: counter(topic, decimal-leading-zero);
+      font-size: t.$small-size;
+      color: t.$muted;
+    }
+
+    &[aria-current],
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
+}
+
+.rules__text {
+  max-inline-size: 70ch;
+  line-height: 1.65;
+
+  p,
+  ul,
+  ol {
+    margin: t.$space-3 0 0;
+  }
+
+  ol,
+  ul {
+    padding-inline-start: t.$space-6;
+  }
+
+  li + li {
+    margin-block-start: t.$space-2;
+  }
+
+  a {
+    font-weight: 600;
+  }
+
+  section + section {
+    border-block-start: 1px solid rgba(t.$ink, 0.25);
+    padding-block-start: t.$space-6;
+    margin-block-start: t.$space-4;
+  }
+}
+
+.rules__back {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: t.$control-height;
+  margin-block-start: t.$space-2;
+  font-size: t.$small-size;
+}
+
+.example {
+  background: t.$subtle;
+  border-inline-start: t.$space-1 solid t.$gold;
+  padding: t.$space-4;
+}
+
+.cells {
+  margin: 0;
+
+  div {
+    margin-block-start: t.$space-4;
+    border-block-start: 1px solid rgba(t.$ink, 0.18);
+    padding-block-start: t.$space-4;
+  }
+
+  dt {
+    font: bold 1.125rem t.$heading;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  small {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 t.$space-4;
+    color: t.$muted;
+    margin-block: t.$space-1;
+    font-weight: 600;
+  }
+}
+
+@container (width < 18rem) {
+  .rules__banner,
+  .contents,
+  .example {
+    padding: t.$space-2;
+  }
+
+  .rules__banner::before {
+    inset: 5px;
+  }
+
+  .contents a::before {
+    display: none;
+  }
+}
+
+@container (min-width: 38rem) {
+  .rules__banner {
+    padding: t.$space-8 39% t.$space-8 5%;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: t.$space-4 3% t.$space-4 61%;
+      background: url('../../skyline.svg') center / contain no-repeat;
+    }
+  }
+
+  .contents ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: t.$space-6;
+  }
+}
+
+@container (min-width: 52rem) {
+  .rules__layout {
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+    gap: 5%;
+    margin-block-start: 2.5rem;
+  }
+
+  .contents ol {
+    display: block;
+  }
+
+  @media (min-height: 34rem) {
+    .contents {
+      position: sticky;
+      inset-block-start: t.$space-6;
+    }
+  }
+}

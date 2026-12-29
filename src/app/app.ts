@@ -1,12 +1,11 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { SiteMenu } from './layout/site-menu/site-menu';
 
 @Component({
-  imports: [RouterOutlet],
   selector: 'emw-root',
-  styleUrl: './app.scss',
+  imports: [RouterLink, RouterOutlet, SiteMenu],
   templateUrl: './app.html',
+  styleUrl: './app.scss',
 })
-export class App {
-  protected readonly title = signal('Economic-Monopoly-Web');
-}
+export class App {}

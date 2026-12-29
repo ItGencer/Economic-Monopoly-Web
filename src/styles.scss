@@ -1,1 +1,62 @@
-/* You can add global styles to this file, and also import other style files */
+@use 'styles/theme' as t;
+@use 'styles/controls';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: t.$page;
+  color: t.$ink;
+  font-family: t.$text;
+  font-size: t.$body-size;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+:where(h1, h2, h3) {
+  font-family: t.$heading;
+  font-size: t.$subtitle-size;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+:where(h1) {
+  font-size: t.$title-size;
+}
+
+:where(h3) {
+  font-size: 1.25rem;
+}
+
+:where(small) {
+  font-size: t.$small-size;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  font-variant-numeric: inherit;
+}
+
+:where(a[href]) {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+
+// E02. На темному полі видно кремову смугу, на світлій сторінці — зелену.
+:focus-visible {
+  outline: 3px solid t.$ink;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px t.$cream;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}

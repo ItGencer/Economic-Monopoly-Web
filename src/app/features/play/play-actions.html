@@ -1,0 +1,31 @@
+<a class="button button--accent" routerLink="/play" [queryParams]="{ mode: 'join' }">
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+    aria-hidden="true"
+  >
+    <path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5" />
+  </svg>
+  Доєднатись до гри
+</a>
+<a class="button" routerLink="/play" [queryParams]="{ mode: 'create' }">
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    aria-hidden="true"
+  >
+    <path d="M12 4v16M4 12h16" />
+  </svg>
+  Створити гру
+</a>

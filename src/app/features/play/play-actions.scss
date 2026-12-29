@@ -1,0 +1,45 @@
+@use '../../../styles/theme' as t;
+
+:host {
+  display: grid;
+  gap: t.$space-3;
+  max-inline-size: 21rem;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: t.$space-3;
+  min-block-size: 3rem;
+  text-align: center;
+  text-decoration: none;
+  border-color: t.$gold;
+
+  svg {
+    flex: none;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      text-decoration: underline;
+      color: t.$ink;
+      background: t.$cream;
+    }
+  }
+
+  &:active {
+    color: t.$ink;
+    background: t.$subtle;
+  }
+}
+
+@container (width < 18rem) {
+  .button {
+    padding-inline: t.$space-1;
+
+    svg {
+      display: none;
+    }
+  }
+}

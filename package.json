@@ -7,6 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "check:boundaries": "node tools/check-boundaries.mjs",
     "serve:ssr:Economic-Monopoly-Web": "node dist/Economic-Monopoly-Web/server/server.mjs"
   },
   "private": true,
@@ -30,7 +31,9 @@
     "@angular/compiler-cli": "^22.3.0",
     "@types/express": "^5.0.1",
     "@types/node": "^22.12.0",
+    "jsdom": "^31.3.0",
     "prettier": "^3.8.1",
-    "typescript": "~6.0.2"
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.2"
   }
 }

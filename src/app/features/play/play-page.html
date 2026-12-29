@@ -1,0 +1,24 @@
+<h1>Створення та приєднання</h1>
+@if (mode() === 'join' || mode() === 'create') {
+  <form aria-labelledby="play-heading" aria-describedby="play-status">
+    <fieldset disabled>
+      @if (mode() === 'join') {
+        <legend id="play-heading">Доєднатись до гри</legend>
+        <label for="game-code">Код гри</label>
+        <input class="field" id="game-code" type="text" inputmode="numeric" placeholder="6 цифр" />
+      } @else {
+        <legend id="play-heading">Створити гру</legend>
+        <label for="bot-level">Складність ботів</label>
+        <select class="field" id="bot-level">
+          <option>Низька</option>
+          <option>Середня</option>
+          <option>Висока</option>
+        </select>
+      }
+    </fieldset>
+    <p id="play-status">Це попередній вигляд форми. Участь у грі поки недоступна.</p>
+  </form>
+  <a routerLink="/play">Змінити режим</a>
+} @else {
+  <emw-play-actions />
+}

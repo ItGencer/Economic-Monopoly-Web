@@ -1,0 +1,38 @@
+@use '../../../styles/theme' as t;
+
+h1 {
+  font-size: clamp(1.125rem, 13cqi, 2rem);
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+legend {
+  padding: 0;
+  margin-block-end: t.$space-3;
+  font-weight: 700;
+  color: t.$gold;
+}
+
+.field {
+  display: block;
+  margin-block-start: t.$space-2;
+  inline-size: 100%;
+  max-inline-size: 21rem;
+  opacity: 1;
+  color: t.$muted;
+  background: t.$subtle;
+  border-style: dashed;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: t.$control-height;
+  color: t.$gold;
+  font-weight: 600;
+}

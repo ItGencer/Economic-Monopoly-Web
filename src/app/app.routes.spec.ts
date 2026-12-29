@@ -47,6 +47,19 @@ describe('Маршрути сайту', () => {
     expect(descriptions.size).toBe(6);
   });
 
+  it('виділяє лише обраний розділ правил і скидає позначку при поверненні до змісту', async () => {
+    const harness = await RouterTestingHarness.create('/rules');
+    for (const fragment of ['shares', 'auction', 'contents']) {
+      await harness.navigateByUrl('/rules#' + fragment);
+      const current = harness.routeNativeElement!.querySelectorAll(
+        'nav a[aria-current="location"]',
+      );
+      expect(Array.from(current, (link) => link.getAttribute('href'))).toEqual(
+        fragment === 'contents' ? [] : ['/rules#' + fragment],
+      );
+    }
+  });
+
   it('веде з головної до вибраної форми на спільній сторінці', async () => {
     const harness = await RouterTestingHarness.create();
     const router = TestBed.inject(Router);
@@ -65,7 +78,9 @@ describe('Маршрути сайту', () => {
       const form = harness.routeNativeElement!.querySelector('form')!;
       expect(form.querySelector('legend')?.textContent).toBe(label);
       expect(form.querySelector(field)).toBeTruthy();
-      expect(form.querySelector('fieldset')?.disabled).toBe(true);
+      expect(form.querySelector('fieldset')?.disabled).toBe(false);
+      expect(form.querySelector('input#nickname:enabled')).toBeTruthy();
+      expect(form.querySelector('button[type="submit"]:enabled')).toBeTruthy();
     }
   });
 

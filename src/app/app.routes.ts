@@ -1,6 +1,5 @@
 import { Route, Routes } from '@angular/router';
 import { HomePage } from './features/home/home-page';
-import { PlayPage } from './features/play/play-page';
 import { RoutePage } from './route-page';
 
 // E03 / E05. Сегмент сесії залишається рядком. Адреса не підтверджує участі.
@@ -24,21 +23,21 @@ export const routes: Routes = [
   },
   {
     path: 'rules',
-    component: RoutePage,
+    loadComponent: () => import('./features/rules/rules-page').then((m) => m.RulesPage),
     title: 'Правила гри · Бізнес монополія',
     data: {
-      heading: 'Правила гри',
       description:
-        'Почніть із внутрішнього кола. Після п’яти успішних угод ви зможете перейти на зовнішнє коло, якщо маєте кошти й не маєте боргу.',
+        'Правила гри «Бізнес монополія». Як ходити обома колами, купувати й продавати акції, погашати борг, брати участь у торгах і стати генеральним директором.',
       indexable: true,
     },
   },
   {
     path: 'play',
-    component: PlayPage,
+    loadComponent: () => import('./features/play/play-page').then((m) => m.PlayPage),
     title: 'Створення та приєднання · Бізнес монополія',
     data: {
-      description: 'Створення партії та приєднання за шестизначним кодом поки недоступні.',
+      description:
+        'Перевірте код для приєднання або виберіть складність ботів для нової партії в тестовому режимі.',
     },
   },
   {

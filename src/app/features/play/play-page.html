@@ -1,24 +1,96 @@
 <h1>Створення та приєднання</h1>
 @if (mode() === 'join' || mode() === 'create') {
-  <form aria-labelledby="play-heading" aria-describedby="play-status">
-    <fieldset disabled>
-      @if (mode() === 'join') {
-        <legend id="play-heading">Доєднатись до гри</legend>
+  @let joining = mode() === 'join';
+  @let nicknameError = attempted && fields.nickname.invalid;
+  <form
+    class="play"
+    [formGroup]="form"
+    (ngSubmit)="check()"
+    aria-labelledby="play-heading"
+    aria-describedby="play-info"
+  >
+    <fieldset>
+      <legend id="play-heading">{{ joining ? 'Доєднатись до гри' : 'Створити гру' }}</legend>
+      <label for="nickname">Нікнейм</label>
+      <input
+        #nicknameInput
+        id="nickname"
+        class="field"
+        formControlName="nickname"
+        required
+        autocomplete="nickname"
+        placeholder="Ваше ім’я у грі"
+        [attr.aria-invalid]="nicknameError ? 'true' : null"
+        [attr.aria-describedby]="nicknameError ? 'nickname-error' : null"
+      />
+      @if (nicknameError) {
+        <p class="field-error" id="nickname-error" role="alert">Введіть нікнейм.</p>
+      }
+
+      @if (joining) {
+        @let codeError = attempted && fields.code.invalid;
         <label for="game-code">Код гри</label>
-        <input class="field" id="game-code" type="text" inputmode="numeric" placeholder="6 цифр" />
+        <input
+          #modeField
+          id="game-code"
+          class="field"
+          formControlName="code"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          required
+          placeholder="6 цифр"
+          [attr.aria-invalid]="codeError ? 'true' : null"
+          [attr.aria-describedby]="codeError ? 'code-error code-hint' : 'code-hint'"
+        />
+        @if (codeError) {
+          <p class="field-error" id="code-error" role="alert">
+            @if (fields.code.hasError('notFound')) {
+              Партію не знайдено. Перевірте код і спробуйте ще раз.
+            } @else {
+              Введіть 6 цифр. Знак # на початку необов’язковий.
+            }
+          </p>
+        }
+        <small id="code-hint">Тестовий код — {{ testCode }} або #{{ testCode }}.</small>
       } @else {
-        <legend id="play-heading">Створити гру</legend>
+        @let levelError = attempted && fields.level.invalid;
         <label for="bot-level">Складність ботів</label>
-        <select class="field" id="bot-level">
-          <option>Низька</option>
-          <option>Середня</option>
-          <option>Висока</option>
+        <select
+          #modeField
+          class="field"
+          id="bot-level"
+          formControlName="level"
+          required
+          [attr.aria-invalid]="levelError ? 'true' : null"
+          [attr.aria-describedby]="levelError ? 'level-error' : 'level-hint'"
+        >
+          <option value="" disabled>Оберіть рівень</option>
+          @for (level of levels; track level.value) {
+            <option [value]="level.value">{{ level.label }}</option>
+          }
         </select>
+        @if (levelError) {
+          <p class="field-error" id="level-error" role="alert">Оберіть складність ботів.</p>
+        }
+        <small id="level-hint">{{
+          selectedLevel?.hint ?? 'Рівень впливає на рішення ботів. Правила однакові для всіх.'
+        }}</small>
       }
     </fieldset>
-    <p id="play-status">Це попередній вигляд форми. Участь у грі поки недоступна.</p>
+
+    <button class="button button--accent" type="submit" [disabled]="!!result()">
+      {{ joining ? 'Перевірити код' : 'Перевірити налаштування' }}
+    </button>
+    <p id="play-info" class="play__info" role="status" [class.play__result]="!!result()">
+      @if (result()) {
+        {{ result() }} Щоб перевірити ще раз, змініть дані.
+      } @else {
+        Тестовий режим. Дані перевіряються лише у вашому браузері.
+      }
+    </p>
   </form>
-  <a routerLink="/play">Змінити режим</a>
+  <a class="play__switch" routerLink="/play">Змінити режим</a>
 } @else {
   <emw-play-actions />
 }

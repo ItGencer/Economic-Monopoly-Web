@@ -4,7 +4,7 @@
 
 ## Приклад запиту на окремий етап
 
-> Прочитай `D:\IT Project\Frontend Developer\Project\Economic-Monopoly-Web\AGENTS.md`, потім PROGRESS.md і план із цієї ж папки. Перевір обидва шляхи. Виконай лише DEV-08 у Economic-Monopoly-Web. Збережи чинний Angular-проєкт і файли Economic-Monopoly. Перевір збірку та тести й онови прогрес.
+> Прочитай `D:\IT Project\Frontend Developer\Project\Economic-Monopoly-Web\AGENTS.md`, потім PROGRESS.md і план із цієї ж папки. Перевір обидва шляхи. Виконай лише DEV-10 у Economic-Monopoly-Web. Збережи чинний Angular-проєкт і файли Economic-Monopoly. Перевір збірку та тести й онови прогрес.
 
 ## Подальші запити
 

@@ -57,6 +57,42 @@ test('Головна й правила доступні без JavaScript та �
   );
 });
 
+test('F01. Усі посилання змісту ведуть до розділів у початковому HTML правил', async () => {
+  const { document } = await open('/rules');
+  const topics = document.querySelectorAll('main nav a');
+  assert.equal(topics.length, 8);
+  const sections = document.querySelectorAll('main section');
+  assert.equal(sections.length, topics.length);
+  for (const [i, link] of topics.entries()) {
+    const heading = sections[i].querySelector('h2');
+    assert.ok(heading.id);
+    assert.equal(link.getAttribute('href'), '/rules#' + heading.id);
+    assert.equal(link.textContent.trim(), heading.textContent.trim());
+    assert.ok(sections[i].querySelector('a[href="/rules#contents"]'));
+  }
+  for (const link of document.querySelectorAll('main a')) {
+    const { pathname, hash } = new URL(link.getAttribute('href'), 'https://example.test/');
+    assert.equal(pathname, '/rules');
+    assert.ok(hash);
+    assert.equal(document.querySelectorAll(hash).length, 1, hash);
+  }
+});
+
+test('E07. У пререндері є клітинки, продаж, борг, аукціон і обидва способи перемоги', async () => {
+  const { document } = await open('/rules');
+  const section = (id) =>
+    document.getElementById(id).closest('section').textContent.replace(/\s+/g, ' ');
+  assert.equal(document.querySelectorAll('main dt').length, 14);
+  assert.match(section('cells'), /Фарт/);
+  assert.match(section('circles'), /5 успішних угод.*погасіть борг.*більше нуля/);
+  assert.match(section('shares'), /до кидка.*80% ціни купівлі/);
+  assert.match(section('debt'), /погашення повертаєтеся.*автоматично.*нульового балансу/);
+  assert.match(section('auction'), /75% виграшної ставки.*Банку залишиться 25%/);
+  assert.match(section('auction'), /5 000 за 20 акцій.*3 750.*1 250/);
+  assert.match(section('victory'), /1 020 акцій.*2–6 чинними картками.*51 бал або більше/);
+  assert.match(section('victory'), /один учасник.*перемагає автоматично/);
+});
+
 test('E02. Початковий HTML головної містить мету, обидва режими та пояснення про поле', async () => {
   const { document } = await open('/');
   const main = document.querySelector('main');
@@ -84,6 +120,18 @@ test('E05. Сторінки участі віддають лише порожн�
     assert.equal(document.querySelector('meta[name="robots"]')?.content, 'noindex');
     assert.equal(headers.get('x-robots-tag'), 'noindex');
     assert.doesNotMatch(html, /008251|gencer|private-test/);
+  }
+});
+
+test('E03. Обидві форми надходять без даних учасника та коду', async () => {
+  for (const mode of ['join', 'create']) {
+    const { document, headers, html } = await open(
+      `/play?mode=${mode}&nickname=private-test&code=008251`,
+    );
+    assert.equal(document.querySelector('emw-root')?.innerHTML.trim(), '');
+    assert.equal(document.querySelector('meta[name="robots"]')?.content, 'noindex');
+    assert.equal(headers.get('x-robots-tag'), 'noindex');
+    assert.doesNotMatch(html, /private-test|008251/);
   }
 });
 

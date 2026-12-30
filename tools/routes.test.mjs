@@ -123,6 +123,19 @@ test('E05. Сторінки участі віддають лише порожн�
   }
 });
 
+test('E05. Зібраний сервер без cookie не відновлює профіль чи доступ із параметрів URL', async () => {
+  const api = `http://127.0.0.1:${server.address().port}/api`;
+  const guest = await fetch(api + '/profile?nickname=private-test');
+  assert.equal(guest.status, 200);
+  assert.equal(guest.headers.get('cache-control'), 'no-store');
+  assert.equal(guest.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(guest.headers.has('set-cookie'), false);
+  assert.equal(await guest.json(), null);
+  const denied = await fetch(api + '/games/008251-gencer/membership');
+  assert.equal(denied.status, 404);
+  assert.doesNotMatch(await denied.text(), /008251|gencer/);
+});
+
 test('E03. Обидві форми надходять без даних учасника та коду', async () => {
   for (const mode of ['join', 'create']) {
     const { document, headers, html } = await open(
@@ -135,9 +148,19 @@ test('E03. Обидві форми надходять без даних учас
   }
 });
 
-test('Невідомий шлях повертає HTTP 404 без відображення адреси', async () => {
-  const { document, html } = await open('/unknown/private-test', 404);
-  assert.match(document.querySelector('h1').textContent, /404/);
-  assert.equal(document.querySelector('meta[name="robots"]')?.content, 'noindex');
-  assert.doesNotMatch(html, /private-test/);
+test('E05 / F03. HTTP 404 без даних партії з посиланням на головну без JavaScript', async () => {
+  for (const path of [
+    '/404',
+    '/unknown/private-test',
+    '/games/008251-gencer/extra?nick=private-test',
+  ]) {
+    const { document, html } = await open(path, 404);
+    assert.doesNotMatch(html, /008251|gencer|private-test/);
+    assert.match(document.title, /404/);
+    assert.ok(document.querySelector('meta[name="description"]')?.content);
+    assert.equal(document.querySelector('meta[name="robots"]')?.content, 'noindex');
+    assert.equal(document.querySelectorAll('h1').length, 1);
+    assert.match(document.querySelector('main h1').textContent, /404.*Сторінку не знайдено/s);
+    assert.equal(document.querySelector('main a[href="/"]')?.textContent.trim(), 'На головну');
+  }
 });

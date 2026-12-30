@@ -9,7 +9,7 @@
     aria-labelledby="play-heading"
     aria-describedby="play-info"
   >
-    <fieldset>
+    <fieldset [disabled]="busy()">
       <legend id="play-heading">{{ joining ? 'Доєднатись до гри' : 'Створити гру' }}</legend>
       <label for="nickname">Нікнейм</label>
       <input
@@ -19,12 +19,16 @@
         formControlName="nickname"
         required
         autocomplete="nickname"
+        [readOnly]="known()"
         placeholder="Ваше ім’я у грі"
         [attr.aria-invalid]="nicknameError ? 'true' : null"
         [attr.aria-describedby]="nicknameError ? 'nickname-error' : null"
       />
       @if (nicknameError) {
         <p class="field-error" id="nickname-error" role="alert">Введіть нікнейм.</p>
+      }
+      @if (known()) {
+        <small>Ім’я можна змінити в <a routerLink="/profile">особистих даних</a>.</small>
       }
 
       @if (joining) {
@@ -52,7 +56,7 @@
             }
           </p>
         }
-        <small id="code-hint">Тестовий код — {{ testCode }} або #{{ testCode }}.</small>
+        <small id="code-hint">Введіть код від творця гри. Знак # на початку необов’язковий.</small>
       } @else {
         @let levelError = attempted && fields.level.invalid;
         <label for="bot-level">Складність ботів</label>
@@ -79,14 +83,23 @@
       }
     </fieldset>
 
-    <button class="button button--accent" type="submit" [disabled]="!!result()">
-      {{ joining ? 'Перевірити код' : 'Перевірити налаштування' }}
+    <button
+      class="button button--accent"
+      type="submit"
+      [disabled]="busy()"
+      [attr.aria-busy]="busy()"
+    >
+      {{ busy() ? 'Зачекайте…' : joining ? 'Доєднатись до гри' : 'Створити гру' }}
     </button>
     <p id="play-info" class="play__info" role="status" [class.play__result]="!!result()">
       @if (result()) {
-        {{ result() }} Щоб перевірити ще раз, змініть дані.
+        {{ result() }}
       } @else {
-        Тестовий режим. Дані перевіряються лише у вашому браузері.
+        {{
+          known()
+            ? 'Можна брати участь у трьох незавершених партіях одночасно.'
+            : 'Під час першого входу створимо гостьовий профіль у цьому браузері.'
+        }}
       }
     </p>
   </form>

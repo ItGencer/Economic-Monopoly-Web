@@ -1,0 +1,141 @@
+import { createHash, randomBytes } from 'node:crypto';
+import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
+import type { Pool } from 'pg';
+import type { GuestProfile } from '../src/contracts/profile.ts';
+
+const cookie = '__Host-emw-guest';
+const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
+
+function digest(token: string): Buffer {
+  return createHash('sha256').update(token).digest();
+}
+
+function sessionToken(header: string | undefined): string | null {
+  const value = header
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(cookie + '='));
+  const token = value?.slice(cookie.length + 1);
+  return token && /^[a-f0-9]{64}$/.test(token) ? token : null;
+}
+
+function setSession(res: Response, token: string) {
+  res.cookie(cookie, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'strict',
+    path: '/',
+    maxAge: lifetimeMs,
+  });
+}
+
+async function profile(pool: Pool, token: string, res: Response): Promise<GuestProfile | null> {
+  // E05. Поновлюємо лише чинну сесію та узгоджуємо строк у браузері з PostgreSQL.
+  const { rows } = await pool.query<GuestProfile>(
+    `UPDATE guest_sessions s SET expires_at = now() + $2 * interval '1 millisecond'
+     FROM profiles p WHERE p.id = s.profile_id AND s.token_hash = $1 AND s.expires_at > now()
+     RETURNING p.id, p.nickname`,
+    [digest(token), lifetimeMs],
+  );
+  if (rows[0]) setSession(res, token);
+  return rows[0] ?? null;
+}
+
+// E05 / F03. Право на незавершену партію визначає сервер за cookie та чинним складом.
+export async function membership(pool: Pool, header: string | undefined, session: string) {
+  const token = sessionToken(header);
+  if (!token || !/^[0-9]{6}-.+/.test(session)) return null;
+  const { rows } = await pool.query<{ gameId: string; participantId: string }>(
+    `SELECT g.id AS "gameId", p.id AS "participantId"
+     FROM guest_sessions s
+     JOIN game_participants p ON p.profile_id = s.profile_id
+     JOIN games g ON g.id = p.game_id
+     WHERE s.token_hash = $1 AND s.expires_at > now()
+       AND g.code = $2 AND g.creator_slug = $3
+       AND g.status IN ('waiting', 'active', 'paused') AND p.eliminated_at IS NULL
+       AND NOT EXISTS (SELECT FROM game_results r WHERE r.game_id = g.id AND r.participant_id = p.id)`,
+    [digest(token), session.slice(0, 6), session.slice(7)],
+  );
+  return rows[0] ?? null;
+}
+
+export function accessApi(database: () => Pool) {
+  const api = express.Router();
+  api.use((req, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    next();
+  });
+
+  api.get('/profile', async (req, res) => {
+    const token = sessionToken(req.headers.cookie);
+    res.json(token ? await profile(database(), token, res) : null);
+  });
+
+  async function save(req: Request, res: Response) {
+    const site = req.get('Sec-Fetch-Site');
+    if (
+      (site && site !== 'same-origin') ||
+      req.get('X-EMW-Profile') !== '1' ||
+      !req.is('application/json')
+    ) {
+      res.sendStatus(403);
+      return;
+    }
+    const body: unknown = req.body;
+    const nickname =
+      body && typeof body === 'object' && 'nickname' in body && typeof body.nickname === 'string'
+        ? body.nickname.trim()
+        : '';
+    if (!nickname || /[\u0000-\u001f\u007f]/.test(nickname)) {
+      res.sendStatus(400);
+      return;
+    }
+
+    const current = sessionToken(req.headers.cookie);
+    const pool = database();
+    if (req.method === 'PATCH') {
+      // E06. Не змінюємо creator_slug і не приймаємо ID профілю від клієнта.
+      const { rows } = await pool.query<GuestProfile>(
+        `UPDATE profiles p SET nickname = $2 FROM guest_sessions s
+         WHERE p.id = s.profile_id AND s.token_hash = $1 AND s.expires_at > now()
+         RETURNING p.id, p.nickname`,
+        [current ? digest(current) : null, nickname],
+      );
+      if (rows[0]) res.json(rows[0]);
+      else res.sendStatus(401);
+      return;
+    }
+
+    if (current && (await profile(pool, current, res))) {
+      res.sendStatus(409);
+      return;
+    }
+    // E05. Один SQL-запит створює профіль і сесію атомарно. Токен залишається в cookie.
+    const token = randomBytes(32).toString('hex');
+    const { rows } = await pool.query<GuestProfile>(
+      `WITH guest AS (INSERT INTO profiles (nickname) VALUES ($1) RETURNING id, nickname),
+            session AS (INSERT INTO guest_sessions (token_hash, profile_id, expires_at)
+                        SELECT $2, id, now() + $3 * interval '1 millisecond' FROM guest)
+       SELECT id, nickname FROM guest`,
+      [nickname, digest(token), lifetimeMs],
+    );
+    setSession(res, token);
+    res.status(201).json(rows[0]);
+  }
+
+  const json = express.json({ limit: '16kb' });
+  api.post('/profile', json, save);
+  api.patch('/profile', json, save);
+  api.get('/games/:session/membership', async (req, res) => {
+    const allowed =
+      req.headers.cookie && (await membership(database(), req.headers.cookie, req.params.session));
+    res.sendStatus(allowed ? 204 : 404);
+  });
+
+  const fail: ErrorRequestHandler = (error, _req, res, _next) => {
+    // Дані запиту та відомості про підключення до БД залишаються на сервері.
+    res.sendStatus(error.status === 413 ? 413 : error.status === 400 ? 400 : 503);
+  };
+  api.use(fail);
+  return api;
+}

@@ -1,6 +1,5 @@
 import { Route, Routes } from '@angular/router';
 import { HomePage } from './features/home/home-page';
-import { RoutePage } from './route-page';
 
 // E03 / E05. Сегмент сесії залишається рядком. Адреса не підтверджує участі.
 const game: Route = {
@@ -42,21 +41,20 @@ export const routes: Routes = [
   },
   {
     path: 'profile',
-    component: RoutePage,
+    loadComponent: () => import('./features/profile/profile-page').then((m) => m.ProfilePage),
     title: 'Особисті дані · Бізнес монополія',
     data: {
-      heading: 'Особисті дані',
-      description: 'Тут будуть ваш нікнейм, історія партій і статистика.',
+      description: 'Створіть гостьовий профіль або змініть свій нікнейм у грі.',
     },
   },
   { path: 'games', pathMatch: 'full', ...game },
   { path: 'games/:session', ...game },
+  // E05 / F03. Однакова відповідь для невідомих адрес і майбутніх відмов у доступі.
   {
     path: '**',
-    component: RoutePage,
+    loadComponent: () => import('./features/not-found/not-found-page').then((m) => m.NotFoundPage),
     title: '404 · Сторінку не знайдено · Бізнес монополія',
     data: {
-      heading: '404 · Сторінку не знайдено',
       description: 'Перевірте адресу або поверніться на головну.',
     },
   },

@@ -1,10 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { PlayPage } from './play-page';
 
 describe('Форми участі за E03 і F02', () => {
   function mount(mode: 'join' | 'create') {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
     const fixture = TestBed.createComponent(PlayPage);
     const root: HTMLElement = fixture.nativeElement;
     function switchMode(next: string) {
@@ -37,6 +41,23 @@ describe('Форми участі за E03 і F02', () => {
     const status = () => root.querySelector('[role="status"]')!.textContent.trim();
     return { root, fill, submit, switchMode, status, expectError };
   }
+
+  it('підставляє підтверджений нікнейм, якщо гравець ще не редагував поле', () => {
+    const { root } = mount('join');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/profile')
+      .flush({ id: 'a', nickname: 'Ірина' });
+    expect(root.querySelector<HTMLInputElement>('#nickname')!.value).toBe('Ірина');
+  });
+
+  it('зберігає введений нікнейм під час завантаження профілю', () => {
+    const { root, fill } = mount('create');
+    fill('nickname', 'Олена');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/profile')
+      .flush({ id: 'b', nickname: 'Ірина' });
+    expect(root.querySelector<HTMLInputElement>('#nickname')!.value).toBe('Олена');
+  });
 
   it('пояснює помилки обох полів і фокусує перше некоректне поле', () => {
     const { root, fill, submit, expectError } = mount('join');

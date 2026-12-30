@@ -16,6 +16,9 @@
 | `npm ci` | Відтворити залежності з package-lock.json на чистій машині. Замінює node_modules |
 | `npm start` | Запуск сервера розробки Angular |
 | `npm run check:boundaries` | Перевірити імпорти клієнта й спільних контрактів за [межами модулів](docs/codex/PROJECT_CONTEXT.md#межі-модулів) |
+| `npm run check:server` | Перевірити типи серверних модулів і тестів без підключення до БД |
+| `npm run db:migrate` | Застосувати [міграції PostgreSQL](server/README.md#локальний-запуск) до бази з `DATABASE_URL` |
+| `npm run test:server` | Запустити [інтеграційні тести](docs/codex/TESTING.md#postgresql) в окремій БД з `TEST_DATABASE_URL` |
 | `npm run build` | Production-збірка браузерної та серверної частин у dist/Economic-Monopoly-Web |
 | `node --test tools/styles.test.mjs` | Після свіжої збірки перевірити контраст і масштабування глобальних стилів |
 | `node --test tools/routes.test.mjs` | Після збірки перевірити прямі HTTP-запити до локального сервера, метадані та вміст HTML |
@@ -31,7 +34,8 @@
 - [Правила](src/app/features/rules/rules-page.html) доступні за `/rules`. Для підказок на полі використовуй [короткі описи](src/app/shared/cell-rules.ts) за ключем типу клітинки. Нумерацію на кожному колі звіряй з E07.6 та F13.
 - [Тема SCSS](src/styles/_theme.scss) експортує кольори, шрифти, відступи й розміри без повторного додавання CSS. [Специфікація](docs/design/BLOCK_SPEC.md#базові-стилі-dev-04) розмежовує затверджені та запропоновані рішення.
 - `src/index.html` містить HTML-оболонку. `public/` копіюється у збірку. Не клади туди документацію, приватні дані й оригінали макетів.
-- `src/server.ts` обслуговує Angular SSR. Для публічних контрактів відведено `src/contracts/`, для майбутньої логіки гри на сервері — `server/` у корені сайту.
+- На [сторінці профілю](src/app/features/profile/profile-page.html) можна створити гостьовий профіль і змінити нікнейм. Для запису спершу задай `DATABASE_URL` і застосуй [міграції](server/README.md#локальний-запуск). Підтверджений нікнейм підставляється у форми участі.
+- `src/server.ts` обслуговує Angular SSR та [API профілю](server/README.md#гостьовий-профіль). [Публічний контракт](src/contracts/profile.ts) містить ID й нікнейм. Перевірку членства виконує [сервер](server/access.mts). Мережева синхронізація та вхід до гри заплановані у DEV-13–DEV-14.
 - [tsconfig.json](tsconfig.json) задає спільні перевірки для застосунку й тестів. [Протокол](docs/codex/TESTING.md) описує перевірку типів, шаблонів та імпортів.
 - [Документація інтерфейсу](doc/README.md) веде до правил, перевірок і специфікації. [Журнал рішень](docs/codex/DECISIONS.md) пояснює межі проєкту.
 

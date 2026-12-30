@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Meta, Title } from '@angular/platform-browser';
 import { provideRouter, Router, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -9,6 +11,8 @@ describe('Маршрути сайту', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         provideRouter(routes, withComponentInputBinding()),
         { provide: TitleStrategy, useClass: PageTitleStrategy },
       ],
@@ -45,6 +49,28 @@ describe('Маршрути сайту', () => {
 
     expect(titles.size).toBe(6);
     expect(descriptions.size).toBe(6);
+  });
+
+  it('F03. Показує нейтральну 404 та повертає на головну без параметрів сесії', async () => {
+    const harness = await RouterTestingHarness.create('/rules');
+    const router = TestBed.inject(Router);
+    for (const url of ['/404', '/games/008251-gencer/extra?nickname=private-test#details']) {
+      await harness.navigateByUrl(url);
+      const page = harness.routeNativeElement!;
+      expect(page.querySelector('h1')?.textContent).toContain('404');
+      expect(page.innerHTML + document.head.innerHTML).not.toMatch(/008251|gencer|private-test/);
+      expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
+        'noindex',
+      );
+
+      const home = page.querySelector<HTMLAnchorElement>('a[href="/"]')!;
+      expect(home.textContent.trim()).toBe('На головну');
+      home.click();
+      await harness.fixture.whenStable();
+      expect(router.url).toBe('/');
+      expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Бізнес монополія');
+      expect(document.querySelector('meta[name="robots"]')).toBeNull();
+    }
   });
 
   it('виділяє лише обраний розділ правил і скидає позначку при поверненні до змісту', async () => {

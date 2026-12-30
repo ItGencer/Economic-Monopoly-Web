@@ -1,0 +1,93 @@
+<h1>Особисті дані</h1>
+@let guest = profile();
+@switch (mode()) {
+  @case ('loading') {
+    <p role="status">Завантажуємо профіль…</p>
+  }
+  @case ('view') {
+    @if (guest) {
+      <div class="profile__identity">
+        <svg
+          aria-hidden="true"
+          width="44"
+          height="44"
+          viewBox="0 0 44 44"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="22" cy="22" r="20" />
+          <circle cx="22" cy="16" r="6" />
+          <path d="M10 37v-2a12 10 0 0 1 24 0v2" />
+        </svg>
+        <div>
+          <small>Гравець #{{ guest.id.slice(0, 8) }}</small>
+          <h2>
+            <bdi>{{ guest.nickname }}</bdi>
+          </h2>
+        </div>
+      </div>
+      <button #focusTarget class="profile__link" type="button" (click)="edit(true)">
+        Змінити нікнейм
+      </button>
+      <a class="button button--accent" routerLink="/play">Перейти до гри</a>
+    }
+  }
+  @case ('edit') {
+    @let invalid = nickname.touched && nickname.invalid;
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <label for="nickname">{{ guest ? 'Новий нікнейм' : 'Нікнейм' }}</label>
+      <input
+        #focusTarget
+        id="nickname"
+        class="field"
+        required
+        autocomplete="nickname"
+        placeholder="Ваше ім’я у грі"
+        formControlName="nickname"
+        [readOnly]="saving()"
+        [attr.aria-invalid]="invalid ? 'true' : null"
+        [attr.aria-describedby]="invalid ? 'nickname-error nickname-hint' : 'nickname-hint'"
+      />
+      @if (invalid) {
+        <p class="field-error" role="alert" id="nickname-error">
+          {{
+            nickname.hasError('rejected')
+              ? 'Спробуйте коротший нікнейм без службових символів.'
+              : 'Введіть нікнейм.'
+          }}
+        </p>
+      }
+      <small id="nickname-hint">{{
+        guest ? 'Адреси створених партій залишаться без змін.' : 'Це ім’я бачитимуть інші гравці.'
+      }}</small>
+      <button
+        class="button button--accent"
+        type="submit"
+        [disabled]="saving()"
+        [attr.aria-busy]="saving()"
+      >
+        {{ saving() ? 'Зберігаємо…' : guest ? 'Зберегти зміни' : 'Створити профіль' }}
+      </button>
+      @if (guest) {
+        <button class="profile__link" type="button" (click)="edit(false)" [disabled]="saving()">
+          Скасувати
+        </button>
+      }
+    </form>
+  }
+}
+@if (error()) {
+  <p role="alert" class="field-error">{{ error() }}</p>
+}
+@if (mode() === 'retry') {
+  <button type="button" class="button button--accent" (click)="load()">Завантажити ще раз</button>
+}
+<p role="status" class="profile__status">{{ message() }}</p>
+@if (storageError()) {
+  <small role="alert">Локальне сховище недоступне. Профіль можна завантажити із сервера.</small>
+}
+<small class="profile__note">
+  Сесія в цьому браузері діє 30 днів після останнього завантаження профілю. Якщо видалити cookie
+  сайту, доступ до профілю буде втрачено.
+</small>

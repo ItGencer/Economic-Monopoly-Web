@@ -1,8 +1,9 @@
-import { Component, ElementRef, input, OnChanges, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, input, OnChanges, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PlayActions } from './play-actions';
+import { ProfileService } from '../profile/profile-service';
 
 @Component({
   selector: 'emw-play-page',
@@ -50,6 +51,19 @@ export class PlayPage implements OnChanges {
 
   constructor() {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.result.set(''));
+    // E03. Пізня відповідь профілю не має перезаписати вже введений нікнейм.
+    inject(ProfileService)
+      .load()
+      .pipe(takeUntilDestroyed())
+      .subscribe({
+        next: (profile) => {
+          const field = this.fields.nickname;
+          if (profile && field.pristine && !field.value) field.setValue(profile.nickname);
+        },
+        error: () => {
+          // До DEV-14 локальна перевірка форми доступна й без сервера.
+        },
+      });
   }
 
   ngOnChanges(): void {

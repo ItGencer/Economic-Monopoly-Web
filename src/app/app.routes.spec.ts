@@ -1,14 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Meta, Title } from '@angular/platform-browser';
 import { provideRouter, Router, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
 import { PageTitleStrategy } from './page-title-strategy';
+import { GameSync } from './features/game/game-sync';
+import { vi } from 'vitest';
 
 describe('Маршрути сайту', () => {
   beforeEach(() => {
+    vi.spyOn(GameSync.prototype, 'open').mockImplementation(() => {});
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -18,6 +21,7 @@ describe('Маршрути сайту', () => {
       ],
     });
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it('оновлює заголовок, опис та індексацію без перезавантаження', async () => {
     const harness = await RouterTestingHarness.create();
@@ -126,6 +130,35 @@ describe('Маршрути сайту', () => {
     const harness = await RouterTestingHarness.create('/?games=008251-gencer&session=private');
     expect(harness.routeNativeElement?.querySelector('a[href^="/games"]')).toBeNull();
     expect(harness.routeNativeElement?.textContent).not.toMatch(/008251|gencer|private/);
+  });
+
+  it('F03. Показує власний результат без підключення або переходить на 404 за відмови', async () => {
+    const harness = await RouterTestingHarness.create('/games/008251-test');
+    const http = TestBed.inject(HttpTestingController);
+    http
+      .expectOne('/api/games/008251-test/entry')
+      .flush({ code: '008251', id: 'game', session: '008251-test', outcome: 'loss' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('Поразка');
+    expect(GameSync.prototype.open).not.toHaveBeenCalled();
+    await harness.navigateByUrl('/games/123456-test');
+    http
+      .expectOne('/api/games/123456-test/entry')
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/404');
+    expect(GameSync.prototype.open).not.toHaveBeenCalled();
+  });
+
+  it('F03. Загальний вхід запитує останню адресу на сервері, а не в параметрах запиту', async () => {
+    const harness = await RouterTestingHarness.create('/games?session=123456-test');
+    const http = TestBed.inject(HttpTestingController);
+    const game = { id: 'a', session: '008251-test', code: '008251', outcome: null };
+    http.expectOne('/api/games/latest').flush(game);
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/games/008251-test');
+    http.expectOne('/api/games/008251-test/entry').flush(game);
+    expect(GameSync.prototype.open).toHaveBeenCalledWith(game.session);
   });
 
   it('зберігає початкові нулі адреси E03 і не розкриває параметри в тексті чи метаданих', async () => {

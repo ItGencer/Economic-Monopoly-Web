@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { vi } from 'vitest';
 import { PlayPage } from './play-page';
 
 describe('Форми участі за E03 і F02', () => {
@@ -39,7 +40,12 @@ describe('Форми участі за E03 і F02', () => {
     }
 
     const status = () => root.querySelector('[role="status"]')!.textContent.trim();
-    return { root, fill, submit, switchMode, status, expectError };
+    const http = TestBed.inject(HttpTestingController);
+    function request() {
+      http.expectOne('/api/profile').flush({ id: 'a', nickname: 'Гравець' });
+      return http.expectOne('/api/games');
+    }
+    return { root, fill, submit, switchMode, status, expectError, http, fixture, request };
   }
 
   it('підставляє підтверджений нікнейм, якщо гравець ще не редагував поле', () => {
@@ -73,7 +79,8 @@ describe('Форми участі за E03 і F02', () => {
   });
 
   it('розрізняє помилку формату й відсутню партію та дозволяє виправлення', () => {
-    const { root, fill, submit, expectError, status } = mount('join');
+    const { root, fill, submit, expectError, http, fixture, request } = mount('join');
+    http.expectOne('/api/profile').flush(null);
     fill('nickname', 'Гравець');
     for (const invalid of ['8251', '0082510', '##008251', '00 8251', '00825a', '008251#']) {
       fill('game-code', invalid);
@@ -83,63 +90,75 @@ describe('Форми участі за E03 і F02', () => {
     }
     fill('game-code', '000000');
     submit();
+    request().flush({ status: 'missing' });
+    fixture.detectChanges();
     expectError('game-code', 'code-error');
     expect(root.querySelector('#code-error')!.textContent).toContain('не знайдено');
     fill('game-code', '008251');
     expect(root.querySelector('[aria-invalid="true"]')).toBeNull();
-    submit();
-    expect(status()).toContain('#008251');
   });
 
-  it('приймає обидва записи коду й не повторює перевірку до редагування', () => {
-    const { root, fill, submit, status } = mount('join');
-    fill('nickname', 'Гравець');
-    const results = ['008251', '#008251'].map((code) => {
+  it('передає код без #, блокує повтор під час запиту, показує заповнену кімнату й відмову', () => {
+    const { root, fill, submit, http, request, fixture, status } = mount('join');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    http.expectOne('/api/profile').flush({ id: 'a', nickname: 'Гравець' });
+    for (const code of ['008251', '#008251']) {
       fill('game-code', code);
-      expect(root.querySelector('button:enabled')).toBeTruthy();
       submit();
+      submit();
+      const req = request();
+      expect(req.request.body.code).toBe('008251');
       expect(root.querySelector('button:disabled')).toBeTruthy();
-      expect(status()).toContain('#008251');
-      expect(status()).toContain('підтвердження сервера');
-      return status();
-    });
-    expect(results[0]).toBe(results[1]);
-    expect(root.querySelector('a[href^="/games"]')).toBeNull();
+      req.flush({ status: code.startsWith('#') ? 'denied' : 'full' });
+      fixture.detectChanges();
+      if (code === '008251') expect(status()).toBe('У партії немає вільних місць');
+    }
+    expect(navigate).toHaveBeenCalledWith('/404');
+    http.verify();
   });
 
-  it('вимагає вибору складності та перевіряє кожен рівень без створення партії', () => {
-    const { root, fill, submit, status, expectError } = mount('create');
-    fill('nickname', 'Гравець');
+  it('вимагає складності, підтверджує нову cookie і відкриває тільки серверну адресу', () => {
+    const { fill, submit, http, expectError } = mount('create');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http.expectOne('/api/profile').flush(null);
+    fill('nickname', 'Олена');
     submit();
     expectError('bot-level', 'level-error');
-    expect(document.activeElement).toBe(root.querySelector('#bot-level'));
-    for (const [value, label] of [
-      ['low', 'низька'],
-      ['medium', 'середня'],
-      ['high', 'висока'],
-    ] as const) {
-      fill('bot-level', value);
-      submit();
-      expect(root.querySelector('#level-error')).toBeNull();
-      expect(status()).toContain(label);
-      expect(status()).toContain('Партію не створено');
-    }
+    fill('bot-level', 'high');
+    submit();
+    http.expectOne('/api/profile').flush(null);
+    const guest = { id: 'a', nickname: 'Олена' };
+    http.expectOne({ url: '/api/profile', method: 'POST' }).flush(guest);
+    http.expectNone('/api/games');
+    http.expectOne('/api/profile').flush(guest);
+    const req = http.expectOne('/api/games');
+    expect(req.request.body).toEqual({
+      actionId: expect.any(String),
+      mode: 'create',
+      level: 'high',
+    });
+    req.flush({ status: 'open', session: '008251-олена' });
+    expect(navigate).toHaveBeenCalledWith(['/games', '008251-олена']);
   });
 
-  it('при зміні режиму залишає тільки нікнейм, скидає помилки й результати', () => {
-    const { root, fill, submit, switchMode, status } = mount('join');
-    fill('nickname', 'Ніка');
-    fill('game-code', '111111');
+  it('після втрати відповіді зберігає ID, показує ліміт і скидає помилки при зміні форми', () => {
+    const { root, fill, submit, http, request, fixture, switchMode, status } = mount('create');
+    http.expectOne('/api/profile').flush({ id: 'a', nickname: 'Гравець' });
+    fill('bot-level', 'medium');
     submit();
-    switchMode('create');
-    expect(root.querySelector('[role="alert"]')).toBeNull();
-    expect(root.querySelector<HTMLInputElement>('#nickname')!.value).toBe('Ніка');
-    fill('bot-level', 'low');
+    const first = request();
+    first.flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(status()).toContain('Спробуйте');
     submit();
-    expect(status()).toContain('Налаштування перевірено');
+    const second = request();
+    expect(second.request.body).toEqual(first.request.body);
+    second.flush({ status: 'limit' });
+    fixture.detectChanges();
+    expect(status()).toContain('три незавершені');
     switchMode('join');
+    expect(root.querySelector<HTMLInputElement>('#nickname')!.value).toBe('Гравець');
     expect(root.querySelector<HTMLInputElement>('#game-code')!.value).toBe('');
-    expect(root.querySelector('[role="alert"]')).toBeNull();
-    expect(status()).toContain('Тестовий режим');
+    expect(status()).not.toContain('три незавершені');
   });
 });

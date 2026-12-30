@@ -50,6 +50,9 @@ describe('Особисті дані за E05 та E06', () => {
     http.expectOne({ url, method: 'GET' }).flush(guest);
     fixture.detectChanges();
     expect(root.querySelector('h2')?.textContent).toBe('Олена');
+    http.expectOne('/api/games').flush([{ id: '1', code: '008251', session: '008251-olena' }]);
+    fixture.detectChanges();
+    expect(root.querySelector('a[href="/games/008251-olena"]')).toBeTruthy();
     expect(localStorage.getItem('emw.nickname')).toBe('Олена');
   });
 
@@ -57,6 +60,7 @@ describe('Особисті дані за E05 та E06', () => {
     const { http, fixture, root, input, submit, load } = mount();
     load.flush(guest);
     fixture.detectChanges();
+    http.expectOne('/api/games').flush([]);
     function edit() {
       root.querySelector('button')!.click();
       fixture.detectChanges();

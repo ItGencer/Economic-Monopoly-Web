@@ -1,7 +1,22 @@
-import { Component, ElementRef, inject, input, OnChanges, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  OnChanges,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { finalize, of, Subject, switchMap, takeUntil } from 'rxjs';
+import type { EntryRequest } from '../../../contracts/game-entry';
+import { GameService } from '../game/game-service';
 import { PlayActions } from './play-actions';
 import { ProfileService } from '../profile/profile-service';
 
@@ -14,7 +29,15 @@ import { ProfileService } from '../profile/profile-service';
 export class PlayPage implements OnChanges {
   // F01 / F02. Повторений або невідомий параметр не вибирає форму.
   readonly mode = input<unknown>();
-  protected readonly testCode = '008251';
+  private readonly games = inject(GameService);
+  private readonly profiles = inject(ProfileService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly modeChanged = new Subject<void>();
+  protected readonly busy = signal(false);
+  protected readonly known = signal(false);
+  private actionId = '';
   protected readonly levels = [
     {
       value: 'low',
@@ -50,23 +73,30 @@ export class PlayPage implements OnChanges {
     viewChild.required<ElementRef<HTMLInputElement | HTMLSelectElement>>('modeField');
 
   constructor() {
-    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.result.set(''));
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.result.set('');
+      this.actionId = '';
+    });
     // E03. Пізня відповідь профілю не має перезаписати вже введений нікнейм.
-    inject(ProfileService)
+    this.profiles
       .load()
       .pipe(takeUntilDestroyed())
       .subscribe({
         next: (profile) => {
           const field = this.fields.nickname;
-          if (profile && field.pristine && !field.value) field.setValue(profile.nickname);
+          if (profile && !this.busy()) {
+            if (field.pristine && !field.value) field.setValue(profile.nickname);
+            this.known.set(field.value === profile.nickname);
+          }
         },
         error: () => {
-          // До DEV-14 локальна перевірка форми доступна й без сервера.
+          this.result.set('Не вдалося завантажити профіль. Повторимо перевірку під час входу.');
         },
       });
   }
 
   ngOnChanges(): void {
+    this.modeChanged.next();
     // На спільній сторінці зберігаємо нікнейм, а неактивне поле виключаємо з перевірки.
     this.attempted = false;
     this.form.reset({
@@ -81,7 +111,7 @@ export class PlayPage implements OnChanges {
   }
 
   protected check(): void {
-    if (this.result()) return;
+    if (this.busy()) return;
     this.attempted = true;
 
     if (this.fields.nickname.invalid) {
@@ -89,26 +119,76 @@ export class PlayPage implements OnChanges {
       return;
     }
 
-    // E03 / F02. До DEV-14 перевіряємо тестові дані без створення сесії чи надання доступу.
-    if (this.mode() === 'join') {
-      const code = this.fields.code.value.replace(/^#/, '');
-      if (this.fields.code.valid && code !== this.testCode) {
-        this.fields.code.setErrors({ notFound: true });
-      }
-      if (this.fields.code.invalid) {
-        this.modeField().nativeElement.focus();
-        return;
-      }
-      this.result.set(`Тестову партію #${code} знайдено. Вхід потребує підтвердження сервера.`);
-    } else if (this.mode() === 'create') {
-      const level = this.selectedLevel;
-      if (!level) {
-        this.modeField().nativeElement.focus();
-        return;
-      }
-      this.result.set(
-        `Налаштування перевірено. Складність ботів — ${level.label.toLowerCase()}. Партію не створено.`,
-      );
+    const level = this.selectedLevel;
+    if (
+      (this.mode() === 'join' && this.fields.code.invalid) ||
+      (this.mode() === 'create' && !level)
+    ) {
+      this.modeField().nativeElement.focus();
+      return;
     }
+    const actionId = (this.actionId ||= crypto.randomUUID());
+    const intent: EntryRequest =
+      level && this.mode() === 'create'
+        ? { mode: 'create', actionId, level: level.value }
+        : { mode: 'join', actionId, code: this.fields.code.value.replace(/^#/, '') };
+    this.result.set('');
+    this.busy.set(true);
+    const nickname = this.fields.nickname.value.trim();
+    // E03. Перевіряємо cookie ще раз після можливого входу в іншій вкладці.
+    this.profiles
+      .load()
+      .pipe(
+        switchMap((profile) => (profile ? of(profile) : this.profiles.create(nickname))),
+        switchMap((profile) => {
+          if (!profile) return of(null);
+          this.known.set(true);
+          this.fields.nickname.setValue(profile.nickname, { emitEvent: false });
+          return this.games.enter(intent);
+        }),
+        takeUntil(this.modeChanged),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: (reply) => {
+          if (!reply) {
+            this.result.set('Дозвольте cookie сайту й повторіть спробу.');
+            return;
+          }
+          switch (reply.status) {
+            case 'open':
+              void this.router.navigate(['/games', reply.session]);
+              break;
+            case 'denied':
+              void this.router.navigateByUrl('/404');
+              break;
+            case 'missing':
+              this.fields.code.setErrors({ notFound: true });
+              afterNextRender(
+                () => {
+                  if (this.fields.code.hasError('notFound')) this.modeField().nativeElement.focus();
+                },
+                { injector: this.injector },
+              );
+              break;
+            case 'full':
+              this.result.set('У партії немає вільних місць');
+              break;
+            case 'limit':
+              this.result.set(
+                'У вас уже є три незавершені партії. Продовжте одну з них у профілі.',
+              );
+              break;
+          }
+        },
+        error: (error: HttpErrorResponse) => {
+          this.result.set(
+            [400, 413].includes(error.status)
+              ? 'Перевірте нікнейм і дані форми.'
+              : 'Не вдалося підтвердити вхід. Спробуйте ще раз.',
+          );
+        },
+      });
   }
 }

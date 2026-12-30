@@ -31,6 +31,7 @@ export function applyAction(
   pool: Pool,
   action: Action,
   decide: (state: Data, client: PoolClient) => Promise<{ state: Data; result: Data }>,
+  authorize?: (client: PoolClient) => Promise<boolean>,
 ): Promise<Outcome> {
   const { gameId, actionId, actorId, expectedVersion } = action;
   return transaction<Outcome>(pool, async (client) => {
@@ -41,7 +42,8 @@ export function applyAction(
       'SELECT version, state FROM game_versions WHERE game_id = $1 FOR UPDATE',
       [gameId],
     );
-    if (!current) return { status: 'unavailable' };
+    // E05. За час очікування блокування учасник міг втратити доступ навіть до повтору.
+    if (!current || (authorize && !(await authorize(client)))) return { status: 'unavailable' };
 
     const {
       rows: [previous],

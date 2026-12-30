@@ -46,6 +46,7 @@ test('Чиста схема мігрує один раз навіть при о�
     '001_games.sql',
     '002_state.sql',
     '003_guest_sessions.sql',
+    '004_creation.sql',
   ]);
   assert.deepEqual(await migrate(pool), []);
   const { rows } = await pool.query(

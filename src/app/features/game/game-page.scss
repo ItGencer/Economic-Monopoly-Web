@@ -1,0 +1,16 @@
+@use '../../../styles/theme' as t;
+
+.game-code {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: t.$space-3;
+
+  strong {
+    color: t.$gold;
+    font-size: 1.25rem;
+  }
+  .button {
+    border-color: t.$cream;
+  }
+}

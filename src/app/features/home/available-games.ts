@@ -1,11 +1,8 @@
-import { Component, input } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-
-interface AvailableGame {
-  readonly id: string;
-  readonly label: string;
-  readonly session: string;
-}
+import type { GameLink } from '../../../contracts/game-entry';
+import { GameService } from '../game/game-service';
 
 @Component({
   selector: 'emw-available-games',
@@ -17,10 +14,10 @@ interface AvailableGame {
         <ul class="games">
           @for (game of games(); track game.id) {
             <li class="games__row">
-              <span>{{ game.label }}</span>
+              <span>Партія #{{ game.code }}</span>
               <a
                 [routerLink]="['/games', game.session]"
-                [attr.aria-label]="'Продовжити гру — ' + game.label"
+                [attr.aria-label]="'Продовжити гру — Партія #' + game.code"
               >
                 Продовжити гру
               </a>
@@ -29,11 +26,32 @@ interface AvailableGame {
         </ul>
       </section>
     }
+    @if (failed()) {
+      <p role="status">Не вдалося завантажити доступні партії.</p>
+      <button type="button" class="button button--accent" (click)="load()">
+        Спробувати ще раз
+      </button>
+    }
   `,
   styleUrl: './available-games.scss',
 })
 export class AvailableGames {
-  // E05 / F03. У DEV-14 список надасть сервер після перевірки участі.
-  // Вхід дочірнього компонента ізольовано від параметрів URL головної сторінки.
-  readonly games = input<readonly AvailableGame[]>([]);
+  protected readonly games = signal<GameLink[]>([]);
+  protected readonly failed = signal(false);
+  private readonly service = inject(GameService);
+  private readonly destroyRef = inject(DestroyRef);
+  constructor() {
+    // E05. Завантажуємо персональні посилання тільки в браузері після пререндеру.
+    afterNextRender(() => this.load());
+  }
+  protected load() {
+    this.failed.set(false);
+    this.service
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (games) => this.games.set(games),
+        error: () => this.failed.set(true),
+      });
+  }
 }

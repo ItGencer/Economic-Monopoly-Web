@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import type { GameSnapshot } from '../src/contracts/game-sync.ts';
 import type { GuestProfile } from '../src/contracts/profile.ts';
+import { enterGame, listGames, parseEntry, resolveEntry } from './game-entry.mts';
 
 const cookie = '__Host-emw-guest';
 const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
@@ -42,15 +44,33 @@ async function profile(pool: Pool, token: string, res: Response): Promise<GuestP
 }
 
 // E05 / F03. Право на незавершену партію визначає сервер за cookie та чинним складом.
-export async function membership(pool: Pool, header: string | undefined, session: string) {
+export async function membership(
+  pool: Pool | PoolClient,
+  header: string | undefined,
+  session: string,
+) {
   const token = sessionToken(header);
   if (!token || !/^[0-9]{6}-.+/.test(session)) return null;
-  const { rows } = await pool.query<{ gameId: string; participantId: string }>(
-    `SELECT g.id AS "gameId", p.id AS "participantId"
+  // E05. Читаємо лише дозволені поля. У внутрішньому знімку можуть бути закриті ставки.
+  const { rows } = await pool.query<{
+    gameId: string;
+    participantId: string;
+    status: GameSnapshot['status'];
+    version: number | null;
+    savedAt: Date | null;
+    waitingId: string | null;
+    readyConnection: string | null;
+  }>(
+    `SELECT g.id AS "gameId", p.id AS "participantId", g.status,
+            v.version, v.updated_at AS "savedAt",
+            CASE WHEN jsonb_typeof(v.state->'waitingId') = 'string'
+              THEN v.state->>'waitingId' END AS "waitingId",
+            v.state->'ready'->p.id::text->>(v.state->>'waitingId') AS "readyConnection"
      FROM guest_sessions s
      JOIN game_participants p ON p.profile_id = s.profile_id
      JOIN games g ON g.id = p.game_id
-     WHERE s.token_hash = $1 AND s.expires_at > now()
+     LEFT JOIN game_versions v ON v.game_id = g.id
+     WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()
        AND g.code = $2 AND g.creator_slug = $3
        AND g.status IN ('waiting', 'active', 'paused') AND p.eliminated_at IS NULL
        AND NOT EXISTS (SELECT FROM game_results r WHERE r.game_id = g.id AND r.participant_id = p.id)`,
@@ -59,7 +79,7 @@ export async function membership(pool: Pool, header: string | undefined, session
   return rows[0] ?? null;
 }
 
-export function accessApi(database: () => Pool) {
+export function accessApi(database: () => Pool, publish?: (gameId: string) => void) {
   const api = express.Router();
   api.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
@@ -126,6 +146,52 @@ export function accessApi(database: () => Pool) {
   const json = express.json({ limit: '16kb' });
   api.post('/profile', json, save);
   api.patch('/profile', json, save);
+  async function identity(req: Request) {
+    const token = sessionToken(req.headers.cookie);
+    if (!token) return null;
+    const { rows } = await database().query<{ profile_id: string }>(
+      'SELECT profile_id FROM guest_sessions WHERE token_hash=$1 AND expires_at>now()',
+      [digest(token)],
+    );
+    return rows[0]?.profile_id ?? null;
+  }
+  api.get('/games', async (req, res) => {
+    const profile = await identity(req);
+    res.json(profile ? await listGames(database(), profile) : []);
+  });
+  api.get(['/games/latest', '/games/:session/entry'], async (req, res) => {
+    const profile = await identity(req);
+    const session = req.params['session'];
+    const entry =
+      profile &&
+      (await resolveEntry(database(), profile, typeof session === 'string' ? session : undefined));
+    if (!entry) res.sendStatus(404);
+    else res.json(entry);
+  });
+  api.post('/games', json, async (req, res) => {
+    const site = req.get('Sec-Fetch-Site');
+    if (
+      (site && site !== 'same-origin') ||
+      req.get('X-EMW-Game') !== '1' ||
+      !req.is('application/json')
+    ) {
+      res.sendStatus(403);
+      return;
+    }
+    const intent = parseEntry(req.body);
+    if (!intent) {
+      res.sendStatus(400);
+      return;
+    }
+    const profile = await identity(req);
+    if (!profile) {
+      res.sendStatus(401);
+      return;
+    }
+    const { changedGame, ...reply } = await enterGame(database(), profile, intent);
+    if (changedGame) publish?.(changedGame);
+    res.json(reply);
+  });
   api.get('/games/:session/membership', async (req, res) => {
     const allowed =
       req.headers.cookie && (await membership(database(), req.headers.cookie, req.params.session));

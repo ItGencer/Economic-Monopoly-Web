@@ -84,6 +84,9 @@
   <button type="button" class="button button--accent" (click)="load()">Завантажити ще раз</button>
 }
 <p role="status" class="profile__status">{{ message() }}</p>
+@if (guest) {
+  <emw-available-games />
+}
 @if (storageError()) {
   <small role="alert">Локальне сховище недоступне. Профіль можна завантажити із сервера.</small>
 }

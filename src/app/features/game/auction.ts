@@ -1,4 +1,4 @@
-import { Component, computed, input, linkedSignal, output } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, untracked } from '@angular/core';
 import type { AuctionIntent, AuctionView, GameSnapshot } from '../../../contracts/game-sync';
 
 const number = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
@@ -35,7 +35,8 @@ export class Auction {
   // S03. Чужа закрита відповідь оновлює версію, але не введену суму.
   protected readonly field = linkedSignal({
     source: computed(() => this.trade()?.stepId),
-    computation: () => String(this.minimum() / (this.trade()?.stage === 'list' ? 1 : 100)),
+    computation: () =>
+      untracked(() => String(this.minimum() / (this.trade()?.stage === 'list' ? 1 : 100))),
   });
   protected readonly value = computed(() => {
     const t = this.trade();

@@ -11,6 +11,7 @@ export type Movement = {
 };
 export type Position = { circle: Circle; cell: number; seat: number };
 export type BoardStats = {
+  directorCards?: DirectorCard[];
   directorships?: string[];
   balanceCents: number;
   debtCents: number;
@@ -58,6 +59,7 @@ export type TurnPhase =
   | 'cell'
   | 'offer'
   | 'client-roll'
+  | 'director-roll'
   | 'd20'
   | 'auction'
   | 'result'
@@ -155,7 +157,34 @@ export type AuctionResult = AuctionLot & {
   transfers: { id: string; quantity: number; paidCents: number; lostOffice: boolean }[];
 };
 
+export type DirectorCard = { company: string; index: number };
+export type DirectorStep =
+  | { kind: 'select'; companies: string[] }
+  | { kind: 'confirm'; company: string; image: number }
+  | {
+      kind: 'roll';
+      company: string;
+      image: number;
+      index: number;
+      attemptId: string;
+      playerDie?: number;
+    }
+  | {
+      kind: 'final';
+      cards: DirectorCard[];
+      maximum: number;
+      winning: number;
+      combinations: number;
+    };
+export type FinalScore = {
+  rolls: (DirectorCard & { die: number })[];
+  total: number;
+  won: boolean;
+};
 export type TurnView = {
+  director?: DirectorStep;
+  finalScore?: FinalScore;
+  winnerId?: string;
   auction?: AuctionView;
   auctions?: AuctionResult[];
   card?: ChanceCard;

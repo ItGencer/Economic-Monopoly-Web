@@ -119,7 +119,12 @@ function drawDie(s: Session, t: Trade, actor: string, die: number) {
   if (t.company) return openBidding(s, t);
   // F30. Другий продавець може придбати контроль у першому лоті.
   // Фіксуємо його початкову компанію разом із результатом D20.
-  const companies=Object.fromEntries(t.order.map(id=>[id,Object.keys(s.bank).find(name=>(s.players[id]!.shares[name]??0)>=1020)]));
+  const companies = Object.fromEntries(
+    t.order.map((id) => [
+      id,
+      Object.keys(s.bank).find((name) => (s.players[id]!.shares[name] ?? 0) >= 1020),
+    ]),
+  );
   Object.assign(s.roundSeries!, { order: t.order, rolls: t.rolls, eventId: t.eventId, companies });
   listLot(s, 1);
 }
@@ -145,7 +150,7 @@ function closeLot(s: Session, t: Trade) {
   delete s.trade;
   delete s.shareDraw;
   if (!s.roundSeries) {
-    s.phase = s.cellResult?'result':'before-roll';
+    s.phase = s.cellResult ? 'result' : 'before-roll';
     return;
   }
   // F30. Завершений лот зберігаємо до вкладеного добору. Його D20
@@ -155,7 +160,7 @@ function closeLot(s: Session, t: Trade) {
     const draw = leader && shareDraw(s, t.company);
     if (draw) return beginAuction(s, draw);
   }
-  if (s.roundSeries.completed === 1 && s.opening.order.length===6) listLot(s, 2);
+  if (s.roundSeries.completed === 1 && s.opening.order.length === 6) listLot(s, 2);
   else finishSeries(s);
 }
 

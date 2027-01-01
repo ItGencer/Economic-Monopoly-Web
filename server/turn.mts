@@ -3,6 +3,14 @@ import type { AuctionResult } from '../src/contracts/game-sync.ts';
 import { randomInt, randomUUID } from 'node:crypto';
 import { markets } from '../src/contracts/board.mts';
 import type { ChanceCard, MarketOffer, ShareDraw } from '../src/contracts/game-sync.ts';
+import {
+  directorStop,
+  directorOffer,
+  offices,
+  startAttempt,
+  contest,
+  finalRoll,
+} from './director.mts';
 import { drawChance } from './chance.mts';
 import {
   buyShares,
@@ -19,6 +27,8 @@ import {
 } from './market.mts';
 import type {
   Circle,
+  DirectorStep,
+  FinalScore,
   Movement,
   SessionStatus,
   TurnIntent,
@@ -52,11 +62,14 @@ type Offer = {
   applied: boolean;
   options: Option[];
   inner?: InnerStep;
+  director?: DirectorStep;
   market?: MarketOffer;
   tax?: NonNullable<TurnView['tax']>;
   stockAdded?: number;
 };
 type CellResult = {
+  contest?: ReturnType<typeof contest>['contest'];
+  finalScore?: FinalScore;
   card?: ChanceCard;
   clientResult?: ReturnType<typeof settleClient>['clientResult'];
   id: string;
@@ -65,13 +78,14 @@ type CellResult = {
   taxResult?: NonNullable<ReturnType<typeof settleTax>>['taxResult'];
 };
 export type TurnState = {
+  winnerId?: string;
   trade?: Trade;
   auctions?: AuctionResult[];
   roundSeries?: {
     round: number;
     order: string[];
     eventId?: string;
-    companies?: Record<string,string>;
+    companies?: Record<string, string>;
     rolls?: Record<string, number[]>;
     completed?: 1 | 2;
   };
@@ -123,6 +137,7 @@ export function projectTurn(
     allowed: [],
   };
   if (state.shareDraw) view.shareDraw = state.shareDraw;
+  if (state.winnerId) view.winnerId = state.winnerId;
   if (state.trade) view.auction = auctionView(state.trade, actor);
   if (state.auctions?.length) view.auctions = state.auctions;
   if (!canPlay(status, state, actor)) return view;
@@ -143,8 +158,10 @@ export function projectTurn(
     });
   }
   const { pending, cellResult } = state;
+  if (state.phase === 'director-roll' && pending?.director) view.director = pending.director;
   if (state.phase === 'offer' && pending && !pending.applied) {
     view.prompt = pending.title;
+    if (pending.director) view.director = pending.director;
     if (pending.market) view.market = pending.market;
     if (pending.tax) view.tax = pending.tax;
     const step = pending.inner;
@@ -175,6 +192,7 @@ export function projectTurn(
   }
   if (state.phase === 'result' && cellResult) {
     view.result = cellResult.message;
+    if (cellResult.finalScore) view.finalScore = cellResult.finalScore;
     if (cellResult.card) view.card = cellResult.card;
     view.allowed.push({
       label:
@@ -301,7 +319,10 @@ export function openOffer(
   status: SessionStatus,
   state: Session,
   actor: string,
-  offer: Pick<Offer, 'title' | 'options' | 'mandatory' | 'inner' | 'stockAdded' | 'tax' | 'market'>,
+  offer: Pick<
+    Offer,
+    'title' | 'options' | 'mandatory' | 'inner' | 'stockAdded' | 'tax' | 'market' | 'director'
+  >,
 ) {
   if (
     !canPlay(status, state, actor) ||
@@ -450,6 +471,81 @@ export function finishClientSale(s: Session, draw?: () => number) {
   s.phase = 'result';
 }
 
+// E05 / F25. Кидок банку завершує саме збережену спробу. Після паузи
+// не змінюємо індекс і не перекидаємо кубик гравця.
+export function finishDirector(s: Session, die?: () => number) {
+  const step = s.pending?.director;
+  if (
+    s.phase !== 'director-roll' ||
+    step?.kind !== 'roll' ||
+    step.playerDie === undefined ||
+    !offices(s).companies.includes(step.company)
+  )
+    throw new InvalidAction();
+  const result = contest(s, { ...step, playerDie: step.playerDie }, die);
+  s.cellResult = {
+    id: randomUUID(),
+    choice: 'attempt',
+    contest: result.contest,
+    message: movementResult(s, result.message, s.pending?.stockAdded),
+  };
+  s.phase = 'result';
+}
+
+function decideDirector(s: Session, step: DirectorStep, choice: string, die?: () => number) {
+  const pending = s.pending!;
+  const player = s.players[s.currentId]!;
+  const { companies, cards } = offices(s);
+  const added = pending.stockAdded ?? 0;
+  const offer = (next: DirectorStep) => {
+    s.phase = 'cell';
+    openOffer('active', s, s.currentId, { ...directorOffer(next), stockAdded: added });
+  };
+  if (choice === 'decline') {
+    pending.applied = true;
+    saveResult(
+      s,
+      movementResult(s, 'Ви відмовилися від спроби. Посади й імідж не змінилися.', added),
+      choice,
+    );
+    return;
+  }
+  if (step.kind === 'select') {
+    if (!companies.includes(choice)) throw new InvalidAction();
+    return offer({ kind: 'confirm', company: choice, image: player.image });
+  }
+  if (step.kind === 'final') {
+    if (
+      companies.length ||
+      cards.length !== step.cards.length ||
+      cards.some((c, i) => c.company !== step.cards[i]!.company || c.index !== step.cards[i]!.index)
+    )
+      throw new InvalidAction();
+    const finalScore = finalRoll(s, step.cards, die);
+    pending.applied = true;
+    if (finalScore.won) {
+      s.winnerId = s.currentId;
+      s.extraTurn = false;
+    }
+    const message = finalScore.won
+      ? 'Ви стали генеральним директором і перемогли!'
+      : 'Менше 51 бала. Усі посади втрачено. Ваші акції збережено.';
+    s.cellResult = {
+      id: randomUUID(),
+      choice,
+      finalScore,
+      message: movementResult(s, message, added),
+    };
+    s.phase = 'result';
+    return;
+  }
+  if (!companies.includes(step.company) || step.image !== player.image) throw new InvalidAction();
+  if (step.kind === 'confirm') return offer(startAttempt(step, die));
+  step.playerDie = die ? die() : randomInt(1, 7);
+  pending.applied = true;
+  s.phase = 'director-roll';
+}
+
 // F07. Ручний та автоматичний вибір застосовують той самий збережений варіант.
 export function resolveOption(
   state: Session,
@@ -468,6 +564,7 @@ export function resolveOption(
     throw new InvalidAction();
   const player = state.players[state.currentId]!;
   const market = pending.market;
+  if (pending.director) return decideDirector(state, pending.director, option.id, die);
   if (market) {
     let message: string | null = 'Ви відмовилися.';
     if (option.id !== 'decline') {
@@ -600,6 +697,20 @@ export function playTurn(
       movement.cellType === 'tender'
     ) {
       marketStop(state, movement.cellType, added);
+    } else if (movement.cellType === 'director') {
+      const step = directorStop(state);
+      if (step) openOffer(status, state, actor, { ...directorOffer(step), stockAdded: added });
+      else
+        recordCellResult(
+          status,
+          state,
+          actor,
+          movementResult(
+            state,
+            'Доступних посад немає. Для фінальної спроби потрібно щонайменше дві чинні картки директора.',
+            added,
+          ),
+        );
     } else if (movement.cellType === 'tax') {
       const tax = assessTax(player);
       if (tax.totalCents === 0) finishTax(state, tax, randomUUID(), 'zero', added);
@@ -652,7 +763,7 @@ export function playTurn(
   } else {
     // E07.9. Ознайомлення лише закриває результат, виплата вже відбулася.
     archiveResult(state, 'confirmed');
-    finishTurn(state, true);
+    if (!state.winnerId) finishTurn(state, true);
   }
   state.clock.idle[actor] = 0;
   state.clock.remainingMs = turnInterval;

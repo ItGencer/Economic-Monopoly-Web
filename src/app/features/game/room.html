@@ -21,7 +21,7 @@
 @if (state.turn; as turn) {
   <section
     class="turn"
-    [class.turn--tax]="!!turn.tax || !!turn.market"
+    [class.turn--tax]="!!turn.tax || !!turn.market || !!turn.director || !!turn.finalScore"
     aria-labelledby="turn-phase"
   >
     <div class="turn__summary" aria-live="polite" aria-atomic="true">
@@ -77,6 +77,12 @@
       }
       @if (state.tenderReceipt) {
         <p>{{ state.tenderReceipt }}</p>
+      }
+      @if (turn.winnerId && turn.winnerId !== state.participantId) {
+        <p>
+          Перемога генерального директора · <bdi>{{ participantName(turn.winnerId) }}</bdi>.
+          Очікуємо підтвердження результату.
+        </p>
       }
       @if (!paused && currentPlayer()?.id === state.participantId) {
         @if (turn.sale) {
@@ -210,6 +216,76 @@
           </dl>
         } @else if (turn.prompt) {
           <p>{{ turn.prompt }}</p>
+        }
+        @if (turn.director; as office) {
+          @switch (office.kind) {
+            @case ('confirm') {
+              <div class="turn__risk">
+                Ваш D6 з іміджем має перевищити D6 банку з індексом картки. За нічиєї або поразки ви
+                втратите 10 балів іміджу.
+                <strong>Імідж {{ signed(office.image) }} → {{ signed(office.image - 10) }}</strong>
+              </div>
+            }
+            @case ('roll') {
+              <dl class="turn__terms">
+                <div>
+                  <dt>Компанія</dt>
+                  <dd>{{ office.company }}</dd>
+                </div>
+                <div>
+                  <dt>Індекс картки</dt>
+                  <dd>×{{ office.index }}</dd>
+                </div>
+                <div>
+                  <dt>Ваш імідж</dt>
+                  <dd>{{ signed(office.image) }}</dd>
+                </div>
+              </dl>
+              @if (office.playerDie) {
+                <p>Ваш D6 — {{ office.playerDie }}. Очікуємо кидок банку.</p>
+              } @else {
+                <p>До вашого кидка додається імідж, до кидка банку додається {{ office.index }}.</p>
+              }
+            }
+            @case ('final') {
+              <dl class="turn__terms">
+                @for (card of office.cards; track card.company) {
+                  <div>
+                    <dt>{{ card.company }}</dt>
+                    <dd>×{{ card.index }}</dd>
+                  </div>
+                }
+              </dl>
+              <div class="turn__risk">
+                <strong
+                  >Шанс перемоги —
+                  {{ format((100 * office.winning) / office.combinations) }}%</strong
+                >
+                · {{ format(office.winning) }} із {{ format(office.combinations) }} комбінацій.
+                Максимум {{ office.maximum }}. Для перемоги потрібен щонайменше 51 бал.
+                @if (office.winning === 0) {
+                  <strong>Навіть з усіма шістками ви гарантовано втратите всі посади.</strong>
+                } @else {
+                  За невдачі ви втратите всі посади.
+                }
+                Акції залишаться у вас.
+              </div>
+            }
+          }
+        }
+        @if (turn.finalScore; as score) {
+          <dl class="turn__terms">
+            @for (r of score.rolls; track r.company) {
+              <div>
+                <dt>{{ r.company }}</dt>
+                <dd>{{ r.die }} × {{ r.index }} = {{ r.die * r.index }}</dd>
+              </div>
+            }
+            <div>
+              <dt>Разом · поріг 51</dt>
+              <dd>{{ score.total }}</dd>
+            </div>
+          </dl>
         }
         @if (turn.card; as card) {
           <div class="turn__event">
@@ -520,7 +596,7 @@
     </div>
   }
 </dialog>
-@if (state.status !== 'waiting') {
+@if (state.status !== 'waiting' && !state.turn?.winnerId) {
   <div class="actions">
     <button
       type="button"
@@ -531,7 +607,7 @@
       Здатися
     </button>
   </div>
-} @else {
+} @else if (state.status === 'waiting') {
   <div class="actions">
     @if (canManage()) {
       <button

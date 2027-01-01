@@ -44,6 +44,11 @@ function panel(member: Member): GameSnapshot['stats'] {
         directorships: Object.keys(member.bank).filter(
           (name) => member.bank![name]!.directorId === member.participantId,
         ),
+        directorCards: Object.entries(member.bank).flatMap(([company, office]) =>
+          office.directorId === member.participantId && office.index !== null
+            ? [{ company, index: office.index }]
+            : [],
+        ),
       }),
     shares: Object.fromEntries(owned),
     tenders: tenders ?? [],
@@ -259,7 +264,7 @@ export function attachGameSync(http: HttpServer, database: () => Pool, now = Dat
       ? trade.waiting.some((id) => snapshot.participants.some((p) => p.id === id && p.bot))
         ? Math.min(botStepMs, trade.remainingMs ?? botStepMs)
         : trade.remainingMs
-      : snapshot.turn?.phase === 'client-roll'
+      : snapshot.turn?.phase === 'client-roll' || snapshot.turn?.phase === 'director-roll'
         ? 500
         : bot &&
             (snapshot.turn?.phase === 'before-roll' ||

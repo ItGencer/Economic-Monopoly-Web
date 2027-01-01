@@ -115,6 +115,9 @@ export class Room {
     select.value = String(this.game().turn?.casinoStake);
     if (option && !this.disabled() && this.remaining() !== 0) this.action.emit(option.intent);
   }
+  protected signed(value: number) {
+    return value > 0 ? '+' + value : value < 0 ? '−' + Math.abs(value) : '0';
+  }
   protected format(value: number) {
     return value.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
   }
@@ -149,6 +152,7 @@ export class Room {
     cell: 'Дія клітинки',
     offer: 'Вибір дії',
     'client-roll': 'Розрахунок із клієнтом',
+    'director-roll': 'Кидок банку',
     d20: 'Жеребкування акціонерів',
     auction: 'Торги',
     result: 'Підтвердження результату',

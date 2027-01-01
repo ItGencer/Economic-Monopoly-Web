@@ -166,6 +166,20 @@
         <p>У вас поки немає акцій.</p>
       }
     </section>
+    @if (stats().directorCards; as cards) {
+      <section>
+        <h3>
+          Посади директорів <span>{{ cards.length }}</span>
+        </h3>
+        <ul>
+          @for (card of cards; track card.company) {
+            <li>
+              {{ card.company }} <strong>×{{ card.index }}</strong>
+            </li>
+          }
+        </ul>
+      </section>
+    }
     <section>
       <h3>
         Власні тендери <span>{{ tenders().length }}</span>

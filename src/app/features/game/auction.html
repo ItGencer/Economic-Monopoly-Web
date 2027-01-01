@@ -71,6 +71,12 @@
               <span>Лот {{ lot(t, id) }} · Мін. {{ money(lot(t, id) * t.price * 100) }}</span>
             }
           }
+          @if (t.waiting.includes(id) && t.stage === 'raise') {
+            <span
+              >Ставка {{ money(t.bids[id]!) }} · {{ money(t.bids[id]! / lot(t, id)) }} за
+              акцію</span
+            >
+          }
           @if (t.waiting.includes(id)) {
             <strong>{{
               t.stage === 'draw'

@@ -9,6 +9,7 @@ import {
   finishTurn,
   autoOption,
   finishClientSale,
+  finishDirector,
   archiveResult,
   turnInterval,
   type TurnState,
@@ -126,14 +127,54 @@ export function expireTurn(state: Session, draw = (count: number) => randomInt(c
     choice = autoOption(state, draw);
   }
   if (state.phase === 'client-roll') finishClientSale(state);
+  if (state.phase === 'director-roll') finishDirector(state);
   state['lastTimeout'] = { participantId: currentId, choice, extraTurn: false };
   if (state.shareDraw) {
     state.extraTurn = false;
     return;
   }
   archiveResult(state, 'timeout');
+  if (state.winnerId) return;
   finishTurn(state, false);
   if ((clock.idle[currentId] ?? 0) >= 600_000) clock.inactiveId = currentId;
+}
+
+// F26 / S05. Фінал закриваємо в транзакції підтвердження або пропуску.
+// Попередні поразки вибулих не перезаписуємо, новий раунд не запускаємо.
+export async function completeVictory(client: PoolClient, gameId: string, s: Session) {
+  const winner = s.winnerId;
+  const score = s.cellResult?.finalScore;
+  if (!winner || !score?.won || s.currentId !== winner) return;
+  const {
+    rows: [row],
+  } = await client.query<{ name: string }>(
+    `SELECT coalesce(n.nickname,p.bot_name || ' (Бот)') AS name FROM game_participants p
+      LEFT JOIN profiles n ON n.id=p.profile_id WHERE p.game_id=$1 AND p.id=$2`,
+    [gameId, winner],
+  );
+  const reason =
+    'Генеральний директор — ' +
+    row!.name +
+    '. ' +
+    score.rolls.map((r) => r.company + ' ' + r.die + ' × ' + r.index).join(' + ') +
+    ' = ' +
+    score.total +
+    '.';
+  s['finish'] = { winnerId: winner, reason, finalScore: score };
+  s.clock.since = null;
+  for (const [id, p] of Object.entries(s.players)) {
+    const directorCards = Object.entries(s.bank).flatMap(([company, office]) =>
+      office.directorId === id ? [{ company, index: office.index }] : [],
+    );
+    await client.query(
+      'INSERT INTO game_results(game_id,participant_id,outcome,assets) VALUES ($1,$2,$3,$4)',
+      [gameId, id, id === winner ? 'win' : 'loss', { ...p, directorCards }],
+    );
+  }
+  await client.query(
+    "UPDATE games SET status='finished',ended_at=clock_timestamp(),owner_id=NULL WHERE id=$1",
+    [gameId],
+  );
 }
 
 // S02. До DEV-28 бот вибирає серед дозволених варіантів без стратегії.
@@ -177,8 +218,12 @@ export function sessionEvent(
       now >= clock.since + botStepMs &&
       seats.some((s) => s.id === state.currentId && s.bot_name !== null) &&
       (state.phase === 'before-roll' || state.phase === 'offer' || state.phase === 'result');
+    const botConfirm = botStep && state.phase === 'result';
     const bankStep =
-      event.type === 'tick' && active && clock.since !== null && state.phase === 'client-roll';
+      event.type === 'tick' &&
+      active &&
+      clock.since !== null &&
+      (state.phase === 'client-roll' || state.phase === 'director-roll');
     const trade = state.trade;
     const bidDue =
       active &&
@@ -214,7 +259,10 @@ export function sessionEvent(
     await checkpoint(client, gameId, state, seats, now);
     if (bidDue) expireBids(state);
     else if (botBid && !missing.length) auctionBot(state, botBid);
-    if (bankStep && !missing.length) finishClientSale(state);
+    if (bankStep && !missing.length) {
+      if (state.phase === 'director-roll') finishDirector(state);
+      else finishClientSale(state);
+    }
     if (botStep && !missing.length) {
       if (state.phase === 'offer' && state.pending) {
         autoOption(state);
@@ -249,7 +297,9 @@ export function sessionEvent(
       clock.offline[person.id] = { since: now, eligibleAt: Math.round(deadline!.ms) };
       if (state.ready) delete state.ready[person.id];
     }
-    if (active && (recovery || missing.length || clock.inactiveId)) {
+    if (state.winnerId && (due || (botConfirm && !missing.length))) {
+      await completeVictory(client, gameId, state);
+    } else if (active && (recovery || missing.length || clock.inactiveId)) {
       clock.since = null;
       clock.reason = clock.inactiveId ? 'inactivity' : 'disconnect';
       state.waitingId = randomUUID();

@@ -2,7 +2,14 @@ import { randomInt } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Opening, RoomAction, SessionStatus } from '../src/contracts/game-sync.ts';
 import type { Data } from './db/actions.mts';
-import { checkpoint, newClock, roster, type Seat, type Session } from './session.mts';
+import {
+  checkpoint,
+  completeVictory,
+  newClock,
+  roster,
+  type Seat,
+  type Session,
+} from './session.mts';
 import { playAuction, restoreDraw } from './auction.mts';
 import { newDeck } from './chance.mts';
 import { eliminate } from './elimination.mts';
@@ -159,6 +166,8 @@ export async function changeRoom(
   const socket = connection(actorId);
   if (!actor || actor.bot_name !== null || !socket) throw new InvalidAction();
   const session = state as Session;
+  if (session.winnerId && action.type !== 'confirm-result' && action.type !== 'set-ready')
+    throw new InvalidAction();
   if (action.type === 'auction') {
     const { clock, trade } = session;
     if (
@@ -197,6 +206,8 @@ export async function changeRoom(
       throw new InvalidAction();
     await checkpoint(client, gameId, session, seats, now);
     playTurn(game.status, session, actorId, action);
+    if (action.type === 'confirm-result' && session.winnerId)
+      await completeVictory(client, gameId, session);
     await client.query(
       'UPDATE games SET first_turn_at=clock_timestamp() WHERE id=$1 AND first_turn_at IS NULL',
       [gameId],

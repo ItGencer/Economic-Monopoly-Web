@@ -47,6 +47,8 @@
 - [Податкова](server/tax.mts) фіксує розрахунок і персональну спробу до рішення. [Протокол DEV-23](server/README.md#податкова-та-зупинки) · [Перевірки податкової, піару й відпочинку](docs/codex/TESTING.md#податкова-та-зупинки)
 - [Пакети акцій, тендери та клієнт](server/market.mts) пов’язані з [панеллю активів](src/app/features/game/board/player-panel.html) та [формами ходу](src/app/features/game/room.html). [Протокол DEV-24](server/README.md#акції-тендери-та-клієнт) · [Перевірки F12 і F21–F23](docs/codex/TESTING.md#акції-тендери-та-клієнт)
 - [Спільна колода](server/chance.mts) використовує [20 сюжетів](server/chance-stories.mts) та [окремі фото](public/chance). [Протокол DEV-25](server/README.md#випадковість) · [Перевірки F17 та F19](docs/codex/TESTING.md#випадковість)
+- [Жеребкування й аукціони](server/auction.mts) керують чергою і ставками. [Розрахунок](server/auction-settlement.mts) передає пакети й компенсацію. [Протокол DEV-26](server/README.md#аукціони) · [Перевірки F27–F30 та S03](docs/codex/TESTING.md#аукціони)
+- [Посади й фінальні кидки](server/director.mts) визначають пріоритет компанії та шанс перемоги. [Протокол DEV-27](server/README.md#посади-та-фінал) · [Перевірки F25, F26 та S05](docs/codex/TESTING.md#посади-та-фінал)
 - [tsconfig.json](tsconfig.json) задає спільні перевірки для застосунку й тестів. [Протокол](docs/codex/TESTING.md) описує перевірку типів, шаблонів та імпортів.
 - [Документація інтерфейсу](doc/README.md) веде до правил, перевірок і специфікації. [Журнал рішень](docs/codex/DECISIONS.md) пояснює межі проєкту.
 

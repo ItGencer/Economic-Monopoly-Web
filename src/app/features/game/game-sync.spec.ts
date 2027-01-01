@@ -39,6 +39,30 @@ describe('E05 / F06. Синхронізація партії', () => {
     localStorage.clear();
   });
 
+  it('F27. Кидок учасника поза чергою тільки за дозволом поточного етапу', async () => {
+    const socket = channel();
+    sync.open('008251-olena');
+    const snapshot = {
+      ...initial,
+      status: 'active',
+      waiting: null,
+      session: { currentId: 'p2' },
+      turn: { phase: 'd20', auction: { stepId: 'draw', waiting: ['p1'] } },
+    };
+    socket.emitWithAck.mockResolvedValueOnce({ status: 'snapshot', snapshot });
+    await socket.emit('connect');
+    await sync.send({ type: 'auction', decision: 'draw', stepId: 'old' });
+    expect(socket.emitWithAck).toHaveBeenCalledTimes(1);
+    socket.emitWithAck
+      .mockResolvedValueOnce({ status: 'applied', version: 1 })
+      .mockResolvedValueOnce({ status: 'snapshot', snapshot: { ...snapshot, version: 1 } });
+    await sync.send({ type: 'auction', decision: 'draw', stepId: 'draw' });
+    expect(socket.emitWithAck.mock.calls[1]).toEqual([
+      'action',
+      expect.objectContaining({ stepId: 'draw', decision: 'draw', waitingId: 'active' }),
+    ]);
+  });
+
   it('чекає на сервер після розриву й пропуску версії, ігнорує запізнілі події', async () => {
     const socket = channel();
     sync.open('008251-olena');

@@ -906,6 +906,133 @@ test('E05 / F09. Збій у журналі відкочує поразку, а�
   assert.equal((await results()).length, 2);
 });
 
+test('E05 / S03. D20 понад 600 с, приватність, паузи закритих ставок і підвищення, пас за 120 с', async (t) => {
+  const { owner, peer, ids, id, read, edit, drop, clients, open } = await startSession(t, '026001');
+  const [a, b] = ids as [string, string];
+  const { beginAuction, playAuction } = await import('./auction.mts');
+  const { shareDraw } = await import('./market.mts');
+  await edit((s) => {
+    s.currentId = a;
+    s.extraTurn = true;
+    s.cellResult = { id: 'stop', message: 'Зупинка', choice: null };
+    s.bank['Мандри']!.freeShares = 0;
+    for (const p of Object.values(s.players)) p.shares['Мандри'] = 1000;
+    beginAuction(s, shareDraw(s, 'Мандри')!);
+    playAuction(s, a, { type: 'auction', stepId: s.trade!.stepId, decision: 'draw' }, () => 20);
+  });
+  time += 601000;
+  assert.equal(await games.tick(id), false);
+  assert.equal((await load(owner)).session!.remainingMs, null);
+  async function resume() {
+    await drop(1);
+    time += 300000;
+    const back = (clients[1] = open(1));
+    await load(back);
+    await readyUp(owner);
+    await readyUp(back);
+    return back;
+  }
+  let back = await resume();
+  const draw = (await load(back)).turn!.auction!;
+  assert.deepEqual(draw.rolls[a], [20]);
+  assert.deepEqual(draw.waiting, [b]);
+  await perform(back, { type: 'auction', stepId: draw.stepId, decision: 'draw' });
+  // За однакових результатів продовжуємо окрему пару кидків.
+  while ((await read()).state.phase === 'd20') {
+    const stepId = (await read()).state.trade!.stepId;
+    for (const player of [owner, back])
+      await perform(player, { type: 'auction', stepId, decision: 'draw' });
+  }
+  const stepId = (await read()).state.trade!.stepId;
+  time += 20000;
+  await perform(owner, { type: 'auction', stepId, decision: 'bid', amountCents: 500000 });
+  assert.deepEqual((await load(back)).turn!.auction!.bids, {});
+  assert.deepEqual((await load(owner)).turn!.auction!.bids, { [a]: 500000 });
+  time += 50000;
+  back = await resume();
+  const closed = (await load(back)).turn!.auction!;
+  assert.equal(closed.remainingMs, 50000);
+  assert.deepEqual(closed.bids, {});
+  await perform(owner, { type: 'auction', stepId, decision: 'pass' }, 'invalid');
+  await perform(back, { type: 'auction', stepId, decision: 'bid', amountCents: 450000 });
+  const raised = (await load(owner)).turn!.auction!;
+  assert.equal(raised.leader, a);
+  assert.equal(raised.remainingMs, 120000);
+  assert.deepEqual(raised.bids, { [a]: 500000, [b]: 450000 });
+  time += 47000;
+  back = await resume();
+  assert.equal((await load(back)).turn!.auction!.remainingMs, 73000);
+  time += 72999;
+  assert.equal(await games.tick(id), false);
+  time++;
+  assert.equal(await games.tick(id), true);
+  await perform(
+    back,
+    { type: 'auction', stepId: raised.stepId, decision: 'bid', amountCents: 503000 },
+    'invalid',
+  );
+  assert.equal(await games.tick(id), false);
+  const state = (await read()).state;
+  assert.equal(state.auctions!.length, 1);
+  assert.equal(state.auctions![0]!.bankCents, 125000);
+  assert.deepEqual(
+    [state.players[a]!.balanceCents, state.players[b]!.balanceCents],
+    [1500000, 2375000],
+  );
+  assert.deepEqual(
+    [state.players[a]!.shares['Мандри'], state.players[b]!.shares['Мандри']],
+    [1020, 980],
+  );
+  assert.equal(state.extraTurn, true);
+  await perform(owner, { type: 'confirm-result', stepId: 'stop' });
+  assert.equal((await load(owner)).turn!.bonus, true);
+});
+
+test('F28. Повтор завершальної ставки після розриву не спричиняє другого платежу', async (t) => {
+  const { owner, peer, ids, id, read, edit, drop, open } = await startSession(t, '026002');
+  const { beginAuction, playAuction } = await import('./auction.mts');
+  const { shareDraw } = await import('./market.mts');
+  await edit((s) => {
+    s.currentId = ids[0]!;
+    s.cellResult = { id: 'stop', message: 'Зупинка', choice: null };
+    s.bank['Мандри']!.freeShares = 0;
+    for (const p of Object.values(s.players)) p.shares['Мандри'] = 1000;
+    beginAuction(s, shareDraw(s, 'Мандри')!);
+    ids.forEach((actor, i) =>
+      playAuction(
+        s,
+        actor,
+        { type: 'auction', stepId: s.trade!.stepId, decision: 'draw' },
+        () => 10 + i,
+      ),
+    );
+  });
+  const stepId = (await read()).state.trade!.stepId;
+  await perform(owner, { type: 'auction', stepId, decision: 'pass' });
+  const request = {
+    type: 'auction',
+    decision: 'bid',
+    stepId,
+    amountCents: 60000,
+    gameId: id,
+    actionId: randomUUID(),
+    expectedVersion: (await load(peer)).version,
+    waitingId: 'active',
+  } as const;
+  assert.equal((await send(peer, request)).status, 'applied');
+  const before = (await read()).state;
+  await drop(1);
+  const back = open(1);
+  await load(back);
+  await readyUp(back);
+  await readyUp(owner);
+  assert.equal((await send(back, request)).status, 'replayed');
+  const after = (await read()).state;
+  assert.deepEqual(after.auctions, before.auctions);
+  assert.deepEqual(after.players, before.players);
+  assert.equal(after.players[ids[1]!]!.balanceCents, 1940000);
+});
+
 test('F07. Торги та D20 не витрачають час ходу, повторне Ready зберігає фазу й бонус', async (t) => {
   const { owner, clients, drop, open, edit, read, id } = await startSession(t, '009018');
   for (const phase of ['auction', 'd20'] as const) {
@@ -1644,6 +1771,128 @@ test('F12 / F21. Повторний викуп і купівля, збереже
   assert.deepEqual([p.stock, p.shares['Мандри'], p.balanceCents], [2349, 703, 1702400]);
   assert.equal((await load(returned)).freeShares?.['Мандри'], 1297);
 });
+
+test('F25 / E05. Індекс, ID і перший кидок збережені після повторів і двох пауз', async (t) => {
+  const { owner, peer, ids, edit, id, read, drop, clients, open } = await startSession(t, '027001');
+  const actor = ids[0]!;
+  await edit((s) => {
+    s.currentId = actor;
+    Object.assign(s.players[actor]!, {
+      circle: 'outer',
+      hasReachedOuter: true,
+      cell: 6,
+      image: 20,
+      shares: { Мандри: 1020 },
+    });
+    s.bank['Мандри']!.freeShares = 980;
+    playTurn('active', s, actor, { type: 'roll', stepId: s.rollId! }, () => 1);
+  });
+  const select = (await load(owner)).turn!.allowed[0]!.intent;
+  await perform(peer, select, 'invalid');
+  await perform(owner, select);
+  const warning = await load(owner);
+  assert.deepEqual(warning.turn!.director, { kind: 'confirm', company: 'Мандри', image: 20 });
+  const request = {
+    ...warning.turn!.allowed[0]!.intent,
+    gameId: id,
+    waitingId: 'active',
+    actionId: randomUUID(),
+    expectedVersion: warning.version,
+  };
+  const replies = await Promise.all([send(owner, request), send(owner, request)]);
+  assert.deepEqual(replies.map((r) => r.status).sort(), ['applied', 'replayed']);
+  const step = (await load(owner)).turn!.director!;
+  assert.equal(step.kind, 'roll');
+  assert.ok([2, 3, 4, 5].includes(step.index));
+  assert.equal((await load(peer)).turn!.director, undefined);
+  async function resume() {
+    await drop(1);
+    assert.equal(await games.tick(id), false);
+    const back = (clients[1] = open(1));
+    await load(back);
+    await readyUp(owner);
+    await readyUp(back);
+  }
+  await resume();
+  assert.deepEqual((await load(owner)).turn!.director, step);
+  assert.equal((await send(owner, request)).status, 'replayed');
+  const roll = (await load(owner)).turn!.allowed[0]!.intent;
+  await perform(owner, roll);
+  const first = (await read()).state.pending!.director!;
+  assert.equal(first.kind, 'roll');
+  assert.ok(first.playerDie);
+  await resume();
+  assert.deepEqual((await read()).state.pending!.director, first);
+  await perform(owner, roll, 'invalid');
+  time += 500;
+  assert.equal(await games.tick(id), true);
+  const state = (await read()).state;
+  assert.equal(state.cellResult!.contest!.attemptId, step.attemptId);
+  assert.equal(state.cellResult!.contest!.playerDie, first.playerDie);
+  assert.equal(state.bank['Мандри']!.directorId, actor);
+  assert.equal(state.bank['Мандри']!.index, step.index);
+  assert.deepEqual((await load(owner)).stats!.directorCards, [
+    { company: 'Мандри', index: step.index },
+  ]);
+  assert.equal(await games.tick(id), false);
+});
+
+for (const mode of ['confirm', 'timeout', 'bot'] as const) {
+  test(
+    'F26 / S05. Перемога без повторного ходу, один підсумок на учасника · ' + mode,
+    async (t) => {
+      const { owner, ids, edit, id, read, results } = await startSession(
+        t,
+        mode === 'confirm' ? '027002' : mode === 'timeout' ? '027003' : '027004',
+        2,
+        mode === 'bot' ? 1 : 0,
+      );
+      await edit((s) => {
+        const actor = mode === 'bot' ? s.opening.order.find((p) => !ids.includes(p))! : ids[0]!;
+        s.currentId = actor;
+        const p = s.players[actor]!;
+        Object.assign(p, { circle: 'outer', hasReachedOuter: true, cell: 6, image: -10 });
+        for (const name of ['Мандри', 'Вольт']) {
+          p.shares[name] = 1020;
+          p.positions.push(name);
+          Object.assign(s.bank[name]!, { freeShares: 980, directorId: actor, index: 5 });
+        }
+        playTurn('active', s, actor, { type: 'roll', stepId: s.rollId! }, () => 1);
+        const dice = [5, 6];
+        playTurn(
+          'active',
+          s,
+          actor,
+          { type: 'choose-option', stepId: s.pending!.id, optionId: 'final' },
+          () => dice.shift()!,
+        );
+      });
+      const snapshot = await load(owner);
+      assert.equal(snapshot.turn!.winnerId, snapshot.session!.currentId);
+      assert.equal((await results()).length, 0);
+      if (mode === 'confirm') {
+        await perform(owner, surrender, 'invalid');
+        await perform(owner, snapshot.turn!.allowed[0]!.intent);
+      } else {
+        time += mode === 'bot' ? 1500 : 120000;
+        assert.equal(await games.tick(id), true);
+      }
+      const { state, status } = await read();
+      assert.equal(status, 'finished');
+      assert.equal(state.clock.since, null);
+      assert.equal(state.round, 1);
+      assert.equal(state.extraTurn, false);
+      assert.equal(state.cellResult!.finalScore!.total, 55);
+      assert.equal(await games.tick(id), false);
+      const rows = await results();
+      assert.equal(rows.length, mode === 'bot' ? 3 : 2);
+      assert.equal(rows.filter((r) => r.outcome === 'win').length, 1);
+      assert.equal(rows.find((r) => r.outcome === 'win')!.participant_id, state.winnerId);
+      assert.equal(rows.find((r) => r.outcome === 'win')!.assets.directorCards.length, 2);
+      if (mode === 'bot') assert.match(JSON.stringify(state['finish']), /Бот/);
+    },
+  );
+}
 
 test('F23. Перепідключення після першого D20 продовжує той самий продаж', async (t) => {
   const { owner, ids, edit, read, drop, open, id } = await startSession(t, '024002');

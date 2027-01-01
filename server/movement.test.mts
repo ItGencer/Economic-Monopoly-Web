@@ -19,6 +19,7 @@ function roll(state: Session, ...dice: number[]) {
   assert.equal(dice.length, 0);
   const type = state.movement!.cellType;
   const offer =
+    (type === 'director' && !!state.pending?.director) ||
     (type === 'company' && !!state.pending?.market) ||
     (type === 'tender' && !!state.pending?.market) ||
     (type === 'client' && state.players[state.currentId]!.stock > 0) ||
@@ -1033,6 +1034,9 @@ test('F30. Шість різних пакетів по 51% відкривают�
     assert.equal(s.round, 1);
     assert.equal(s.phase, 'before-roll');
     roll(s, 1, 2);
+    // F25 / F30. На №08 спершу закриваємо спробу за посаду.
+    assert.equal(s.pending?.director?.kind, 'select');
+    choose(s, companies[5]);
     confirm(s);
     assert.equal(s.phase, size < 1020 ? 'before-roll' : 'd20');
     assert.equal(s.round, size < 1020 ? 2 : 1);

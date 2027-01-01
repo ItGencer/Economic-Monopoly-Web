@@ -96,6 +96,7 @@ export async function membership(
               'bonusTurn',v.state->'bonusTurn','extraTurn',v.state->'extraTurn',
               'shareDraw',v.state->'shareDraw','tenderPayment',v.state->'tenderPayment',
               'trade',v.state->'trade','auctions',v.state->'auctions',
+              'winnerId',v.state->'winnerId',
               'sale',CASE WHEN v.state->>'currentId'=p.id::text THEN v.state->'sale' END,
               'clientRoll',CASE WHEN v.state->>'currentId'=p.id::text THEN v.state->'clientRoll' END,
               'pending',CASE WHEN g.status='active' AND v.state->>'currentId'=p.id::text THEN v.state->'pending' END,

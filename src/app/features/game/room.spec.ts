@@ -27,6 +27,120 @@ function mount(participantId: string) {
   return { fixture, root, game, actions };
 }
 
+describe('F25 / F26. Посади', () => {
+  it('Показує штраф до згоди, індекс до кидка та окремі доданки фіналу', () => {
+    const { game, fixture, root, actions } = mount('a');
+    function show(director: unknown, finalScore?: unknown) {
+      fixture.componentRef.setInput('game', {
+        ...game,
+        status: 'active',
+        waiting: null,
+        session: { currentId: 'a', remainingMs: 120000, runningSince: null },
+        turn: {
+          phase: finalScore ? 'result' : 'offer',
+          director,
+          finalScore,
+          allowed: [
+            {
+              label: 'Спробувати',
+              intent: { type: 'choose-option', stepId: 's', optionId: 'final' },
+            },
+          ],
+        },
+      });
+      fixture.detectChanges();
+      return root.querySelector('.turn')!.textContent.replace(/\s/g, '');
+    }
+    expect(show({ kind: 'confirm', company: 'Висота', image: 5 })).toContain('+5→−5');
+    expect(show({ kind: 'roll', company: 'Висота', image: 5, index: 4 })).toContain(
+      'Індекскартки×4',
+    );
+    const cards = [
+      { company: 'Висота', index: 2 },
+      { company: 'Кадр', index: 3 },
+    ];
+    const step = { kind: 'final', cards, winning: 0, maximum: 30, combinations: 36 };
+    const zero = show(step);
+    expect(zero).toContain('Шансперемоги—0%');
+    expect(zero).toContain('гарантовановтратите');
+    root.querySelector<HTMLButtonElement>('[data-turn-action]')!.click();
+    expect(actions).toEqual([{ type: 'choose-option', stepId: 's', optionId: 'final' }]);
+    expect(
+      show({ ...step, cards: cards.map((c) => ({ ...c, index: 5 })), maximum: 60, winning: 3 }),
+    ).toContain('8,33%');
+    const result = show(undefined, {
+      rolls: cards.map((c) => ({ ...c, die: 6 })),
+      total: 30,
+      won: false,
+    });
+    expect(result).toContain('6×2=12');
+    expect(result).toContain('6×3=18');
+  });
+});
+
+describe('F28. Ставки', () => {
+  it('Дозволяє ставку поза власним ходом і зберігає її за чужої відповіді до тайм-ауту', () => {
+    const { fixture, root, game, actions } = mount('b');
+    const auction = {
+      id: 'lot',
+      eventId: 'event',
+      company: 'Мандри',
+      price: 30,
+      holdings: { a: 1000, b: 1000 },
+      order: ['a', 'b'],
+      rolls: { a: [12], b: [5] },
+      stage: 'closed',
+      stepId: 'bid',
+      remainingMs: 120000,
+      waiting: ['a', 'b'],
+      bids: {},
+      passed: [],
+    };
+    function show(remainingMs: number, waiting: string[]) {
+      fixture.componentRef.setInput('game', {
+        ...game,
+        status: 'active',
+        waiting: null,
+        session: { currentId: 'a', runningSince: null, remainingMs: null },
+        turn: { phase: 'auction', allowed: [], auction: { ...auction, remainingMs, waiting } },
+      });
+      fixture.detectChanges();
+    }
+    show(120000, ['a', 'b']);
+    // Під час відсутності доступного балансу пропонуємо тільки пас.
+    expect(root.querySelector('emw-auction input')).toBeNull();
+    const stats = {
+      balanceCents: 500000,
+      stock: 0,
+      debtCents: 0,
+      image: 0,
+      successfulDeals: 0,
+      shares: {},
+      tenders: [],
+      canSellShares: false,
+      hasReachedOuter: true,
+    };
+    game.stats = stats;
+    show(119000, ['a', 'b']);
+    const field = root.querySelector<HTMLInputElement>('emw-auction input')!;
+    const submit = root.querySelector<HTMLButtonElement>('emw-auction .button--accent')!;
+    for (const text of ['599.99', '5000.01', '700.123', '1234,56']) {
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(submit.disabled).toBe(text !== '1234,56');
+    }
+    show(45000, ['b']);
+    expect(field.value).toBe('1234,56');
+    submit.click();
+    expect(actions).toEqual([
+      { type: 'auction', decision: 'bid', stepId: 'bid', amountCents: 123456 },
+    ]);
+    show(0, ['b']);
+    expect(submit.disabled).toBe(true);
+  });
+});
+
 describe('Кімната за F04 та F05', () => {
   it('F17. Лише вибране фото, текст, знак і підтвердження серверного кроку', () => {
     const { game, fixture, root, actions } = mount('a');

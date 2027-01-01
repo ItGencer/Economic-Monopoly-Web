@@ -1,4 +1,4 @@
-import {finishSeries} from './auction.mts';
+import { finishSeries } from './auction.mts';
 import type { PoolClient } from 'pg';
 import type { RoomAction } from '../src/contracts/game-sync.ts';
 import { checkpoint, type Session, type Seat } from './session.mts';
@@ -110,16 +110,16 @@ export async function eliminate(
   }
   // F09 / F30. Не продаємо змінений пакет. Вкладений добір за
   // незмінного складу акціонерів триває, навіть якщо вибув спостерігач.
-  if(state.roundSeries){
-    if(!state.shareDraw) finishSeries(state);
-    else if(state.currentId===id) state.currentId=cycle[0]!;
+  if (state.roundSeries) {
+    if (!state.shareDraw) finishSeries(state);
+    else if (state.currentId === id) state.currentId = cycle[0]!;
   } else if (state.currentId === id) {
-    const {trade,shareDraw}=state;
+    const { trade, shareDraw } = state;
     nextTurn(state, cycle[0]!, false, index === 0);
-    if(trade && shareDraw){
-      state.trade=trade;
-      state.shareDraw=shareDraw;
-      state.phase=trade.stage==='draw'?'d20':'auction';
+    if (trade && shareDraw) {
+      state.trade = trade;
+      state.shareDraw = shareDraw;
+      state.phase = trade.stage === 'draw' ? 'd20' : 'auction';
     }
   }
   return false;

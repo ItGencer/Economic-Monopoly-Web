@@ -7,25 +7,44 @@ import { catchError, distinctUntilChanged, EMPTY, map, merge, Subject, switchMap
 import { GameService } from './game-service';
 import type { GameEntry } from '../../../contracts/game-entry';
 import { GameSync } from './game-sync';
+import { Room } from './room';
 
 @Component({
   selector: 'emw-game-page',
-  imports: [DatePipe, RouterLink],
+  host: {
+    '(pointerdown)': 'sync.activity($event)',
+    '(keydown)': 'sync.activity($event)',
+    '(wheel)': 'sync.activity($event)',
+  },
+  imports: [DatePipe, RouterLink, Room],
   styleUrl: './game-page.scss',
   template: `
-    <h1>Гра</h1>
+    <h1>{{ sync.snapshot() ? states[sync.snapshot()!.status] : 'Гра' }}</h1>
     @if (entry()?.outcome; as outcome) {
       <h2>Результат партії #{{ entry()?.code }}</h2>
       <p>{{ outcomes[outcome] }}</p>
+      @if (entry()?.reason; as reason) {
+        <p>{{ reason }}</p>
+      }
+      @if (entry()?.summary; as summary) {
+        <p>{{ summary }}</p>
+      }
       <a routerLink="/profile">До профілю</a>
     } @else {
       @if (sync.snapshot(); as current) {
-        <h2>{{ states[current.status] }}</h2>
-        <div class="game-code">
-          <strong>Код гри #{{ entry()?.code }}</strong>
-          <button type="button" class="button" (click)="copy()">Скопіювати</button>
-        </div>
-        <span role="status">{{ copyStatus() }}</span>
+        @if (current.waiting) {
+          <div class="game-code">
+            <strong>Код гри #{{ entry()?.code }}</strong>
+            <button type="button" class="button" (click)="copy()">Скопіювати</button>
+          </div>
+          <span role="status">{{ copyStatus() }}</span>
+        }
+        <emw-room
+          [game]="current"
+          [offset]="sync.offset()"
+          [disabled]="sync.status() !== 'connected' || sync.saving()"
+          (action)="sync.send($event)"
+        />
       }
       <div role="status">
         @switch (sync.status()) {
@@ -67,17 +86,6 @@ import { GameSync } from './game-sync';
             game.savedAt | date: 'dd.MM.yyyy, HH:mm:ss'
           }}</time>
         </p>
-        @if (game.waiting; as waiting) {
-          <button
-            class="button button--accent"
-            type="button"
-            [disabled]="sync.status() !== 'connected' || sync.saving()"
-            [attr.aria-busy]="sync.saving()"
-            (click)="sync.setReady(!waiting.ready)"
-          >
-            {{ waiting.ready ? 'Скасувати готовність' : 'Підтвердити готовність' }}
-          </button>
-        }
       }
       @if (sync.status() === 'failed' || sync.status() === 'offline') {
         <button class="button button--accent" type="button" (click)="sync.refresh()">
@@ -96,7 +104,7 @@ export class GamePage {
   protected readonly outcomes = { win: 'Перемога', loss: 'Поразка', cancelled: 'Партію скасовано' };
   protected readonly states = {
     waiting: 'Очікування старту',
-    paused: 'Очікування продовження',
+    paused: 'Очікує продовження',
     active: 'Гра триває',
   };
 
@@ -106,7 +114,9 @@ export class GamePage {
     const games = inject(GameService);
     const deny = () => router.navigateByUrl('/404', { replaceUrl: true });
     effect(() => {
+      if (this.sync.status() === 'result') this.retry.next();
       if (this.sync.status() === 'denied') void deny();
+      if (this.sync.status() === 'closed') void router.navigateByUrl('/', { replaceUrl: true });
     });
     merge(
       route.paramMap.pipe(

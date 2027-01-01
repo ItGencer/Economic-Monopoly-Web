@@ -1,0 +1,220 @@
+@if (trade(); as t) {
+  <section class="auction" aria-labelledby="auction-title">
+    <header>
+      <div aria-live="polite">
+        <span>{{
+          t.number ? 'Лот ' + t.number + ' із 2' : t.company ? 'Добір до 51%' : 'Серія двох лотів'
+        }}</span>
+        <h2 id="auction-title">
+          @switch (t.stage) {
+            @case ('draw') {
+              Жеребкування D20
+            }
+            @case ('list') {
+              Розмір лота
+            }
+            @case ('closed') {
+              Закриті ставки
+            }
+            @case ('raise') {
+              Підвищення
+            }
+          }
+          @if (t.company) {
+            · {{ t.company }}
+          }
+        </h2>
+      </div>
+      @if (seconds() !== null) {
+        <strong role="timer">До пасу {{ seconds() }} с</strong>
+      }
+    </header>
+    @if (t.stage === 'draw') {
+      <p>
+        Киньте D20 без обмеження часу. Більше число дає раніше місце. За нічиєї перекидають тільки
+        учасники з однаковим результатом.
+      </p>
+    }
+    @if (t.company) {
+      <p>
+        Ціна акції {{ t.price }}.
+        @if (t.seller) {
+          Продавець — <bdi>{{ name(t.seller) }}</bdi>.
+        } @else {
+          Переможець докуповує рівно до 1 020 акцій.
+        }
+        Ви платите всю ставку лише за перемоги. Продавці разом отримають <strong>75%</strong>, банк
+        — <strong>25%</strong>. Доплати немає.
+      </p>
+    }
+    <ol class="auction__order">
+      @for (id of t.order; track id) {
+        <li [class.auction__leader]="t.leader === id">
+          <strong>
+            @if (t.stage !== 'draw') {
+              {{ $index + 1 }}.
+            }
+            <bdi>{{ name(id) }}</bdi>
+            @if (id === actor()) {
+              · Ви
+            }
+          </strong>
+          <span>D20 · {{ t.rolls[id]?.join(' → ') || '—' }}</span>
+          @if (t.company) {
+            <span
+              >Пакет {{ t.holdings[id] }} · До 51%
+              {{ t.holdings[id]! >= 1020 ? 0 : 1020 - t.holdings[id]! }}</span
+            >
+            @if (id === t.seller) {
+              <strong>Продавець</strong>
+            } @else if (t.stage !== 'list') {
+              <span>Лот {{ lot(t, id) }} · Мін. {{ money(lot(t, id) * t.price * 100) }}</span>
+            }
+          }
+          @if (t.waiting.includes(id)) {
+            <strong>{{
+              t.stage === 'draw'
+                ? 'Очікуємо кидок'
+                : t.stage === 'list'
+                  ? 'Обирає пакет'
+                  : 'Очікуємо відповідь'
+            }}</strong>
+          } @else if (t.stage === 'closed' && id !== t.seller && id !== actor()) {
+            <span>Відповідь прийнято</span>
+          } @else if (t.bids[id] !== undefined) {
+            @if (t.bids[id]) {
+              <span
+                >Ставка {{ money(t.bids[id]!) }} · {{ money(t.bids[id]! / lot(t, id)) }} за
+                акцію</span
+              >
+            }
+            @if (!t.bids[id] || t.passed.includes(id)) {
+              <strong>Пас</strong>
+            }
+            @if (t.leader === id) {
+              <strong>Лідер</strong>
+            }
+          }
+        </li>
+      }
+    </ol>
+    @if (t.waiting.includes(actor())) {
+      <div class="auction__actions">
+        @if (t.stage === 'draw') {
+          <button
+            class="button button--accent"
+            data-turn-action
+            type="button"
+            [disabled]="locked()"
+            (click)="send('draw')"
+          >
+            Кинути D20
+          </button>
+        } @else {
+          @let list = t.stage === 'list';
+          @if (!list) {
+            <span>Баланс {{ money(balance()) }} · Мінімум {{ money(minimum()) }}</span>
+          }
+          @if (list || balance() >= minimum()) {
+            <label
+              >{{ list ? 'Акцій у лоті · 20–' + t.holdings[actor()] : 'Сума за весь лот' }}
+              <input
+                class="field"
+                #bid
+                data-turn-action
+                [attr.inputmode]="list ? 'numeric' : 'decimal'"
+                [value]="field()"
+                (input)="field.set(bid.value)"
+                [disabled]="locked()"
+                [attr.aria-invalid]="!value()"
+              />
+            </label>
+            @if (value()) {
+              @if (list) {
+                <span>Мінімум {{ money(value() * t.price * 100) }}</span>
+              } @else {
+                <span
+                  >{{ money(value() / lot(t, actor())) }} за акцію · Залишиться
+                  {{ money(balance() - value()) }}</span
+                >
+              }
+            } @else {
+              <span class="auction__error" role="alert">{{
+                list
+                  ? 'Вкажіть цілу кількість у межах пакета.'
+                  : 'Вкажіть суму від мінімуму до балансу з точністю до сотих.'
+              }}</span>
+            }
+            <button
+              type="button"
+              data-turn-action
+              class="button button--accent"
+              [disabled]="locked() || !value()"
+              (click)="send(list ? 'list' : 'bid')"
+            >
+              {{ list ? 'Виставити лот' : t.stage === 'raise' ? 'Підвищити' : 'Зробити ставку' }}
+            </button>
+          } @else {
+            <span>Бракує коштів на мінімальну ставку.</span>
+          }
+          @if (!list) {
+            <button
+              type="button"
+              data-turn-action
+              class="button"
+              [disabled]="locked()"
+              (click)="send('pass')"
+            >
+              Пас
+            </button>
+          }
+        }
+      </div>
+    } @else if (!t.order.includes(actor())) {
+      <p>Ви спостерігаєте за торгами.</p>
+    }
+  </section>
+}
+@for (r of game().turn?.auctions; track r.id) {
+  <details class="auction auction--result" [open]="!trade() && $last">
+    <summary>
+      {{ r.company }} · {{ r.number ? 'Лот ' + r.number : 'Добір до 51%' }} ·
+      @if (r.winner; as winner) {
+        <bdi>{{ name(winner) }}</bdi> отримує {{ r.quantity }} акцій за {{ money(r.bids[winner]!) }}
+      } @else {
+        Усі пасували. Продажу немає.
+      }
+    </summary>
+    @if (r.winner) {
+      <p>
+        Продавцям {{ money(r.compensationCents) }} · Банку {{ money(r.bankCents) }} ·
+        {{ money(r.bids[r.winner]! / r.quantity!) }} за акцію
+      </p>
+      @for (item of r.transfers; track item.id) {
+        <p>
+          <bdi>{{ name(item.id) }}</bdi> · Передано {{ item.quantity }} · Зараховано
+          {{ money(item.paidCents) }}
+          @if (item.lostOffice) {
+            · Посаду директора втрачено
+          }
+        </p>
+      }
+    }
+    @for (id of r.order; track id) {
+      <p>
+        {{ $index + 1 }}. <bdi>{{ name(id) }}</bdi> · D20 {{ r.rolls[id]?.join(' → ') }}
+        @if (r.seller === id) {
+          · Продавець
+        } @else {
+          · {{ r.openingBids[id] ? money(r.openingBids[id]!) : 'Пас' }}
+          @if (r.bids[id] !== r.openingBids[id]) {
+            → {{ money(r.bids[id]!) }}
+          }
+          @if (r.passed.includes(id) && r.bids[id]) {
+            → Пас
+          }
+        }
+      </p>
+    }
+  </details>
+}

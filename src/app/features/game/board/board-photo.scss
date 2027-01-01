@@ -1,0 +1,35 @@
+// E02. Один кадр із 3 × 4. Додатковий відступ відсікає межі сусідніх фото.
+:host {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  background: var(--edge, #103d34);
+  &::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(306cqw, 408cqh);
+    aspect-ratio: 1;
+    background: url('./actions.webp') center/cover;
+    transform: translate(calc(-1 * var(--cx)), calc(-1 * var(--cy)));
+  }
+}
+:host(.market)::before {
+  background-image: url('./markets.webp');
+}
+:host(.action)::before {
+  width: 408cqh;
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(var(--cx) - 16.4%),
+    black calc(var(--cx) - 13.5%),
+    black calc(var(--cx) + 13.5%),
+    transparent calc(var(--cx) + 16.4%)
+  );
+}
+:host(.enlarged)::before {
+  width: max(306cqw, 408cqh);
+  mask-image: none;
+}

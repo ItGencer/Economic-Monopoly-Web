@@ -1,0 +1,579 @@
+@let state = game();
+@let waiting = state.waiting;
+@let opening = state.opening;
+@let paused = state.status === 'paused';
+@if (paused) {
+  <p class="hint">
+    {{
+      state.session?.reason === 'inactivity'
+        ? 'Гру призупинено після 10 хвилин бездіяльності.'
+        : 'Учасник втратив зв’язок.'
+    }}
+    Гра продовжиться зі збереженого кроку, коли всі гравці знову натиснуть Ready.
+  </p>
+}
+@if (waiting) {
+  <p class="summary" role="status">
+    <strong>Місця {{ rows().length }}/6</strong>
+    <span>Готові гравці {{ ready() }}/{{ people().length }}</span>
+  </p>
+}
+@if (state.turn; as turn) {
+  <section
+    class="turn"
+    [class.turn--tax]="!!turn.tax || !!turn.market"
+    aria-labelledby="turn-phase"
+  >
+    <div class="turn__summary" aria-live="polite" aria-atomic="true">
+      <div class="turn__owner">
+        Раунд {{ state.session?.round ?? 1 }} ·
+        @if (paused) {
+          Збережений хід
+        } @else if (currentPlayer()?.id === state.participantId) {
+          Ваш хід
+        } @else {
+          Ходить <bdi>{{ currentPlayer()?.name }}</bdi>
+        }
+        @if (turn.bonus) {
+          · {{ turn.luckyBonus ? 'Фарт · Додатковий хід' : 'Додатковий хід' }}
+        }
+      </div>
+      @if (turn.movement; as movement) {
+        <div class="turn__move">
+          <span class="turn__dice" aria-hidden="true">
+            @for (die of movement.dice; track $index) {
+              <svg viewBox="0 0 30 30">
+                @for (pip of pips[die]; track pip) {
+                  <circle
+                    [attr.cx]="7 + (pip % 3) * 8"
+                    [attr.cy]="7 + ((pip - (pip % 3)) / 3) * 8"
+                    r="2.5"
+                  />
+                }
+              </svg>
+            }
+          </span>
+          <h2 id="turn-phase">
+            <span>Кидок {{ movement.dice.join(' + ') }} · №{{ movement.from }} → </span>
+            №{{ landing()?.label }} {{ landing()?.name }}
+          </h2>
+        </div>
+        @if (
+          turn.phase !== 'result' &&
+          !turn.prompt &&
+          !turn.deal &&
+          !turn.firstExit &&
+          !turn.casinoStake
+        ) {
+          <p>{{ phases[turn.phase] }}</p>
+        }
+      } @else {
+        <h2 id="turn-phase">{{ phases[turn.phase] }}</h2>
+      }
+      @if (skipped()) {
+        <p>
+          Пропуск після «Відпочинку» · <bdi>{{ skipped() }}</bdi>
+        </p>
+      }
+      @if (state.tenderReceipt) {
+        <p>{{ state.tenderReceipt }}</p>
+      }
+      @if (!paused && currentPlayer()?.id === state.participantId) {
+        @if (turn.sale) {
+          <p>{{ turn.sale }}</p>
+        }
+        @if (turn.recipientId; as owner) {
+          <p>
+            Власник тендера — <bdi>{{ participantName(owner) }}</bdi>
+          </p>
+        }
+        @if (turn.market; as market) {
+          @if (market.kind === 'company') {
+            <dl class="turn__terms">
+              <div>
+                <dt>Ваш пакет</dt>
+                <dd>{{ format(market.held) }} · {{ format(market.held / 20) }}%</dd>
+              </div>
+              <div>
+                <dt>Ціна товару</dt>
+                <dd>{{ market.price / 10 }}</dd>
+              </div>
+              <div>
+                <dt>Запас після поповнення</dt>
+                <dd>{{ format(market.stock) }} (+{{ format(market.stockAdded) }})</dd>
+              </div>
+              <div>
+                <dt>Ціна акції</dt>
+                <dd>{{ market.price }}</dd>
+              </div>
+              <div>
+                <dt>Вільно в банку</dt>
+                <dd>{{ format(market.free) }} · {{ format(market.free / 20) }}%</dd>
+              </div>
+              <div>
+                <dt>Максимум за балансом</dt>
+                <dd>{{ format(market.affordable) }}</dd>
+              </div>
+            </dl>
+            @if (amount(); as n) {
+              <p class="turn__risk">
+                Вартість <strong>{{ format(n * market.price) }}</strong> · Залишок
+                {{ format(market.balanceCents / 100 - n * market.price) }} · Пакет
+                {{ format(market.held + n) }} ({{ format((market.held + n) / 20) }}%) · До 51%
+                бракує {{ format(missing(market.held + n)) }}
+              </p>
+            }
+          } @else if (market.kind === 'client') {
+            <p>
+              Індекс клієнта <strong>{{ market.index }}</strong> · Імідж {{ market.image }} · Запас
+              {{ format(market.limit) }}
+            </p>
+            <p>Після першого D20 змінити кількість або відмовитися вже не можна.</p>
+          } @else {
+            <p>
+              Ціна тендера <strong>{{ format(market.price) }}</strong>. З наступного проходу або
+              зупинки запас зростатиме на {{ format(market.price) }}.
+            </p>
+          }
+        } @else if (turn.tax; as tax) {
+          <dl class="turn__terms" aria-label="Розрахунок податків">
+            <div>
+              <dt>Баланс до сплати</dt>
+              <dd>{{ format(tax.balanceCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>ПДВ · 20%</dt>
+              <dd>{{ format(tax.vatCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>Військовий збір · 5%</dt>
+              <dd>{{ format(tax.militaryCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>ЄСВ · 2%</dt>
+              <dd>{{ format(tax.socialCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>До сплати</dt>
+              <dd>{{ format(tax.totalCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>Після сплати</dt>
+              <dd>{{ format(tax.afterPaymentCents / 100) }}</dd>
+            </div>
+          </dl>
+          <div class="turn__risk">
+            <strong>Використано спроб ухилення {{ tax.attemptsUsed }}/3.</strong>
+            @if (tax.risk; as risk) {
+              Спроба {{ risk.attempt }}/3 має {{ risk.chance }}% шансу на успіх. За невдачі до
+              сплати
+              <strong>{{ format(risk.liabilityCents / 100) }} (×{{ risk.multiplier }})</strong>. На
+              балансі залишиться {{ format(risk.remainingCents / 100) }}.
+              @if (risk.shortageCents) {
+                <strong
+                  >Борг зросте на {{ format(risk.shortageCents / 100) }}. Ви перейдете на Start
+                  внутрішнього кола.</strong
+                >
+              } @else {
+                Борг не зросте.
+              }
+            } @else {
+              Ухилення недоступне. Сплатіть податки, щоб відновити спроби.
+            }
+          </div>
+        } @else if (turn.deal; as deal) {
+          <dl class="turn__terms">
+            <div>
+              <dt>Сума угоди</dt>
+              <dd>{{ format(deal.amountCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>Індекс</dt>
+              <dd>{{ deal.index }}</dd>
+            </div>
+            <div>
+              <dt>Потрібний кидок</dt>
+              <dd>
+                {{
+                  deal.minimum <= 1
+                    ? 'Будь-який кидок'
+                    : deal.minimum > 6
+                      ? 'Недосяжно'
+                      : 'Від ' + deal.minimum
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt>Шанс успіху</dt>
+              <dd>{{ format((deal.winningFaces * 100) / 6) }}%</dd>
+            </div>
+          </dl>
+        } @else if (turn.prompt) {
+          <p>{{ turn.prompt }}</p>
+        }
+        @if (turn.card; as card) {
+          <div class="turn__event">
+            <figure class="turn__card">
+              <img
+                [src]="'/chance/' + card.photo + '.webp'"
+                [alt]="card.title"
+                width="305"
+                height="244"
+              />
+              <figcaption>
+                {{ card.text }}
+                <strong [class.turn__expense]="card.category === 'negative'">{{
+                  card.amountCents > 0
+                    ? '+' + format(card.amountCents / 100)
+                    : '−' + format(-card.amountCents / 100)
+                }}</strong>
+              </figcaption>
+            </figure>
+            <p>{{ turn.result }}</p>
+          </div>
+        } @else if (turn.result) {
+          <p>{{ turn.result }}</p>
+        }
+        @if (turn.firstExit && state.stats; as stats) {
+          <dl class="turn__terms">
+            <div>
+              <dt>Успішні угоди</dt>
+              <dd>{{ stats.successfulDeals }}/5</dd>
+            </div>
+            <div>
+              <dt>Баланс</dt>
+              <dd>{{ format(stats.balanceCents / 100) }}</dd>
+            </div>
+            <div>
+              <dt>Борг</dt>
+              <dd>{{ format(stats.debtCents / 100) }}</dd>
+            </div>
+          </dl>
+          <p>
+            <strong>Якщо залишитеся, лічильник угод повернеться до 0/5.</strong> Баланс та імідж
+            збережуться.
+          </p>
+        }
+      }
+    </div>
+    @if (remaining() !== null) {
+      <span class="timer" role="timer" aria-label="До пропуску ходу за бездіяльність">
+        {{ paused ? 'Відлік зупинено' : 'До пропуску' }} <strong>{{ remaining() }} с</strong>
+      </span>
+    }
+    @if (!paused && currentPlayer()?.id === state.participantId && turn.allowed.length) {
+      <div class="turn__actions" [class.turn__actions--choice]="actions().length > 1">
+        @if (turn.market; as market) {
+          @if (market.kind !== 'tender') {
+            <label class="turn__quantity">
+              {{ market.kind === 'company' ? 'Акції' : 'Товар' }} · 1–{{ format(market.limit) }}
+              <input
+                #qty
+                class="field"
+                inputmode="numeric"
+                [value]="quantity()"
+                [disabled]="disabled() || remaining() === 0"
+                [attr.aria-invalid]="!!quantity() && !amount()"
+                (input)="quantity.set(qty.value)"
+              />
+              @if (quantity() && !amount()) {
+                <span>Введіть ціле число від 1 до {{ format(market.limit) }}</span>
+              }
+            </label>
+            <button
+              class="button"
+              type="button"
+              [disabled]="disabled() || remaining() === 0"
+              (click)="quantity.set('' + market.limit)"
+            >
+              {{ market.kind === 'client' ? 'Усе' : 'Максимум' }}
+            </button>
+          }
+        }
+        @if (turn.casinoStake; as stake) {
+          <label class="turn__stake"
+            >Ставка
+            <select
+              #amount
+              class="field"
+              data-turn-action
+              [disabled]="disabled() || remaining() === 0"
+              (change)="setStake(amount)"
+            >
+              @for (item of stakes(); track item.intent.stake) {
+                <option [value]="item.intent.stake" [selected]="item.intent.stake === stake">
+                  {{ item.label }}
+                </option>
+              }
+            </select>
+          </label>
+        }
+        @for (item of turn.blocked; track item.label) {
+          <button type="button" class="button turn__blocked" disabled>
+            {{ item.label }}
+            <small>{{ item.reason }}</small>
+          </button>
+        }
+        @for (
+          item of actions();
+          track item.intent.type === 'choose-option' ? item.intent.optionId : item.intent.stepId
+        ) {
+          <button
+            type="button"
+            class="button"
+            [class.button--accent]="$first || !!turn.casinoStake"
+            data-turn-action
+            [disabled]="
+              disabled() || remaining() === 0 || (needsQuantity(item.intent) && !amount())
+            "
+            (click)="choose(item.intent)"
+          >
+            {{ item.label }}
+          </button>
+        }
+      </div>
+    }
+  </section>
+  @if (!paused && (turn.auction || turn.auctions?.length)) {
+    <emw-auction
+      [game]="state"
+      [now]="now()"
+      [disabled]="disabled()"
+      (action)="action.emit($event)"
+    />
+  }
+}
+@if (state.stats; as stats) {
+  <emw-board
+    [game]="state"
+    [stats]="stats"
+    [remaining]="remaining()"
+    [disabled]="disabled()"
+    (sale)="action.emit($event)"
+  />
+}
+@if (!waiting && opening) {
+  <h2>Черговість ходів</h2>
+  <p>
+    Кидки 1D6 визначили чергу. За нічиєї кубик перекидають лише ті, хто отримав однакові значення.
+  </p>
+}
+<table>
+  <caption>
+    {{
+      waiting ? 'Склад кімнати' : 'Учасники в порядку ходу'
+    }}
+  </caption>
+  <thead>
+    <tr>
+      <th scope="col">№</th>
+      <th scope="col">Учасник</th>
+      <th scope="col">Статус</th>
+      <th scope="col">{{ waiting ? 'Готовність' : 'Кидки 1D6' }}</th>
+      @if (canManage() || (paused && owner())) {
+        <th scope="col">Керування</th>
+      }
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows(); track row.id; let i = $index) {
+      @let self = row.id === state.participantId;
+      <tr [class.mine]="self">
+        <td class="number">{{ i + 1 }}</td>
+        <th scope="row">
+          <bdi>{{ row.name }}</bdi>
+          @if (duplicateNames().has(row.name)) {
+            <small>#{{ row.id.slice(0, 8) }}</small>
+          }
+          @if (self) {
+            <small>Ви</small>
+          }
+          @if (row.owner) {
+            <small>Творець</small>
+          }
+          @if (row.bot) {
+            <small>Бот</small>
+          }
+          @if (state.session?.currentId === row.id) {
+            <small>Поточний хід</small>
+          } @else if (!state.session && !waiting && opening?.currentId === row.id) {
+            <small>Перший хід</small>
+          }
+        </th>
+        <td class="presence" [class.online]="row.online">
+          {{ row.online ? 'Онлайн' : 'Офлайн' }}
+          @if (row.online && state.session?.inactiveId === row.id) {
+            <small>Неактивний</small>
+          }
+          @if (row.absence; as absence) {
+            <br />{{ duration(absence.since) }}
+          }
+        </td>
+        <td class="ready">
+          @if (waiting) {
+            @if (self) {
+              <button
+                type="button"
+                class="button button--accent"
+                [disabled]="disabled()"
+                [attr.aria-pressed]="row.ready"
+                [attr.aria-label]="row.ready ? 'Скасувати готовність' : 'Підтвердити готовність'"
+                (click)="action.emit({ type: 'set-ready', ready: !row.ready })"
+              >
+                {{ row.ready ? '✓ Ready' : 'Ready' }}
+              </button>
+            } @else if (!row.bot) {
+              {{ row.ready ? '✓ Ready' : row.online ? 'Не готовий' : 'Очікуємо підключення' }}
+            }
+          } @else if (opening) {
+            {{ opening.rolls[row.id]?.join(' → ') }}
+          }
+        </td>
+        @if (paused && owner()) {
+          <td class="manage">
+            @if (eligible(row)) {
+              <button
+                class="link"
+                type="button"
+                [disabled]="disabled()"
+                (click)="
+                  requested.set({
+                    row,
+                    version: state.version,
+                    reason: row.online ? 'inactivity' : 'absence',
+                  });
+                  loss.showModal()
+                "
+              >
+                Присудити поразку
+              </button>
+            }
+          </td>
+        } @else if (canManage()) {
+          <td class="manage">
+            @if (!self) {
+              <button
+                class="link"
+                type="button"
+                [disabled]="disabled()"
+                [attr.aria-label]="'Видалити ' + row.name + ', місце ' + (i + 1)"
+                (click)="action.emit({ type: 'remove', targetId: row.id })"
+              >
+                Видалити
+              </button>
+            }
+          </td>
+        }
+      </tr>
+    }
+  </tbody>
+</table>
+@if (waiting) {
+  <p class="hint">
+    @if (state.status === 'waiting') {
+      @if (rows().length === 1) {
+        Запросіть друга за кодом або додайте бота.
+      }
+      Гра почнеться автоматично, коли буде від 2 до 6 учасників і всі люди натиснуть Ready.
+    } @else {
+      Час на паузі не зараховується.
+    }
+    Повторне натискання скасовує готовність.
+  </p>
+}
+<dialog #loss aria-labelledby="loss-title" aria-describedby="loss-warning">
+  @if (state.status !== 'waiting') {
+    @let request = requested();
+    <h2 id="loss-title">{{ request ? 'Присудити поразку?' : 'Здатися?' }}</h2>
+    @if (request) {
+      <p>
+        <bdi>{{ request.row.name }}</bdi>
+        @if (request.row.absence; as absence) {
+          · Офлайн {{ duration(absence.since) }}
+        } @else {
+          · Бездіяльність без повторного Ready
+        }
+      </p>
+      <ul>
+        @for (asset of request.row.assets; track $index) {
+          <li>{{ asset }}</li>
+        }
+      </ul>
+      @if (request.version !== state.version) {
+        <p role="alert">Стан партії змінився. Перевірте склад ще раз.</p>
+      }
+    }
+    <p id="loss-warning">
+      {{ request ? 'Учаснику' : 'Вам' }} буде записано поразку. Банк забере весь баланс, акції,
+      картки директорів, тендери, товарний запас та інші активи без компенсації.
+    </p>
+    <div class="actions">
+      <button type="button" class="button" autofocus (click)="loss.close()">Скасувати</button>
+      <button
+        type="button"
+        class="link"
+        [disabled]="disabled() || (!!request && request.version !== state.version)"
+        (click)="loss.close(); confirmLoss()"
+      >
+        {{ request ? 'Так, присудити поразку' : 'Так, здатися' }}
+      </button>
+    </div>
+  }
+</dialog>
+@if (state.status !== 'waiting') {
+  <div class="actions">
+    <button
+      type="button"
+      class="link"
+      [disabled]="disabled()"
+      (click)="requested.set(null); loss.showModal()"
+    >
+      Здатися
+    </button>
+  </div>
+} @else {
+  <div class="actions">
+    @if (canManage()) {
+      <button
+        type="button"
+        class="button button--accent"
+        [disabled]="disabled() || rows().length >= 6"
+        (click)="action.emit({ type: 'add-bot' })"
+      >
+        {{ rows().length >= 6 ? 'Усі місця зайняті' : 'Додати бота' }}
+      </button>
+      <button class="link" type="button" [disabled]="disabled()" (click)="confirm.showModal()">
+        Видалити кімнату
+      </button>
+      <dialog #confirm aria-labelledby="delete-title" aria-describedby="delete-warning">
+        <h2 id="delete-title">Видалити кімнату?</h2>
+        <p id="delete-warning">
+          Усі учасники втратять доступ. Партія зникне без запису в історії. Цю дію неможливо
+          скасувати.
+        </p>
+        <div class="actions">
+          <button type="button" class="button" autofocus (click)="confirm.close()">
+            Залишитися
+          </button>
+          <button
+            type="button"
+            class="link"
+            [disabled]="disabled()"
+            (click)="confirm.close(); action.emit({ type: 'delete-room', confirmed: true })"
+          >
+            Так, видалити
+          </button>
+        </div>
+      </dialog>
+    } @else {
+      <button
+        class="link"
+        type="button"
+        [disabled]="disabled()"
+        (click)="action.emit({ type: 'leave' })"
+      >
+        Вийти з кімнати
+      </button>
+    }
+  </div>
+}

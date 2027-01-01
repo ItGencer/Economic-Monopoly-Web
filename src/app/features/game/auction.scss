@@ -1,0 +1,92 @@
+@use '../../../styles/theme' as t;
+.auction {
+  padding: 14px 16px;
+  margin-block: 0 10px;
+  background: t.$cream;
+  border-radius: t.$control-radius;
+  color: t.$ink;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  header,
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+  }
+  header {
+    justify-content: space-between;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  header span {
+    font-weight: 600;
+    color: t.$muted;
+  }
+  [role='timer'] {
+    padding: 6px 12px;
+    background: t.$ink;
+    color: t.$cream;
+    border-radius: t.$control-radius;
+  }
+  p {
+    margin: 6px 0;
+  }
+  &__order {
+    padding: 0;
+    margin: 12px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 8px;
+    list-style: none;
+    li {
+      display: grid;
+      align-content: start;
+      padding: 8px 12px;
+      background: white;
+      border-radius: 8px;
+      border-inline-start: 4px solid t.$subtle;
+    }
+    .auction__leader {
+      border-color: t.$gold;
+      background: t.$ink;
+      color: white;
+    }
+  }
+  &__actions {
+    margin-top: 12px;
+    font-weight: 600;
+  }
+  label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  input {
+    width: min(100%, 12rem);
+    min-width: 0;
+  }
+  &__error {
+    color: t.$error;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+  }
+  &--result {
+    border-inline-start: 5px solid t.$gold;
+  }
+  @container (width < 34rem) {
+    padding: 10px;
+    button {
+      flex: auto;
+    }
+    label,
+    input {
+      width: 100%;
+    }
+  }
+}

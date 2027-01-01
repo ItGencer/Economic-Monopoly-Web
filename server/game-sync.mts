@@ -5,11 +5,15 @@ import type {
   GameEvents,
   GameRequests,
   GameSnapshot,
-  ReadyAction,
+  Participant,
+  RoomAction,
   SyncReply,
 } from '../src/contracts/game-sync.ts';
 import { membership } from './access.mts';
 import { applyAction } from './db/actions.mts';
+import { changeRoom, companies, InvalidAction, validAction } from './room.mts';
+import { botStepMs, sessionEvent, turnTimed } from './session.mts';
+import { projectTurn } from './turn.mts';
 
 interface Identity {
   gameId: string;
@@ -25,87 +29,179 @@ function samePlayer(player: Player, member: Member | null): member is Member {
   );
 }
 
+// E02 / F12. Пакети видно власнику й під час спостереження. Продаж доступний
+// лише до кидка, а службова ознака пропуску залишається на сервері.
+function panel(member: Member): GameSnapshot['stats'] {
+  if (!member.stats || member.status !== 'active') return;
+  const { skipTurn, shares, tenders, ...stats } = member.stats;
+  const owned = companies
+    .map((name) => [name, shares?.[name] ?? 0] as const)
+    .filter(([, count]) => count > 0);
+  return {
+    ...stats,
+    ...(member.bank &&
+      Object.values(member.bank).some((c) => c.directorId === member.participantId) && {
+        directorships: Object.keys(member.bank).filter(
+          (name) => member.bank![name]!.directorId === member.participantId,
+        ),
+      }),
+    shares: Object.fromEntries(owned),
+    tenders: tenders ?? [],
+    canSellShares:
+      member.participantId === member.turn.currentId &&
+      member.turn.phase === 'before-roll' &&
+      !skipTurn &&
+      owned.length > 0,
+  };
+}
+
 async function snapshot(pool: Pool, player: Player): Promise<GameSnapshot | null> {
   const member = await membership(pool, player.request.headers.cookie, player.data.session);
   if (!samePlayer(player, member) || member.version === null || !member.savedAt) return null;
   const { gameId, participantId, version, status, savedAt, waitingId } = member;
+  const owner = member.roster.find((row) => row.owner)!;
+  const { clock } = member;
+  const { currentId, phase } = member.turn;
+  const turn = projectTurn(status, member.turn, participantId);
+  const stats = panel(member);
+  const participants = member.roster.map(
+    ({ id, name, owner: isOwner, bot, connection, position }): Participant => {
+      const link = online(player, bot ? owner.id : id);
+      const ready = !!waitingId && !!link && link === (bot ? owner.connection : connection);
+      const row: Participant = { id, name, owner: isOwner, bot, online: !!link, ready };
+      if (position) row.position = position;
+      if (!bot && !isOwner && participantId === owner.id && clock && status === 'paused') {
+        if (clock.offline[id]) row.absence = clock.offline[id];
+        const assets = member.assets?.[id];
+        if (assets && (row.absence || clock.inactiveId === id)) {
+          row.assets = [
+            'Баланс ' + (assets.balanceCents / 100).toFixed(2),
+            'Товарний запас ' + assets.stock,
+            ...Object.entries(assets.shares)
+              .filter(([, n]) => n > 0)
+              .map(([company, n]) => 'Акції «' + company + '» × ' + n),
+            ...assets.tenders.map((name) => 'Тендер ' + name),
+            ...Object.entries(member.bank ?? {})
+              .filter(([, company]) => company.directorId === id)
+              .map(([name]) => 'Картка директора «' + name + '»'),
+            ...assets.positions.map((name) => 'Посада ' + name),
+          ];
+        }
+      }
+      return row;
+    },
+  );
+  const opening = member.opening;
+  const timed = turnTimed(
+    phase,
+    participants.some((p) => p.id === currentId && !p.bot),
+  );
   return {
     gameId,
     participantId,
     version,
     status,
     savedAt: savedAt.toISOString(),
-    // E05 / S06. Після перепідключення старий запис Ready не діє.
+    participants,
+    ...(status === 'active' &&
+      member.bank && {
+        freeShares: Object.fromEntries(
+          Object.entries(member.bank).map(([name, c]) => [name, c.freeShares]),
+        ),
+        tenderOwners: member.tenderOwners ?? {},
+        ...(member.turn.tenderPayment?.owner === participantId && {
+          tenderReceipt: member.turn.tenderPayment.receipt,
+        }),
+      }),
+    ...(stats && { stats }),
+    ...(turn && currentId && { turn }),
+    ...(clock && {
+      session: {
+        round: member.turn.round ?? 1,
+        currentId,
+        reason: clock.reason,
+        inactiveId: clock.inactiveId,
+        remainingMs: timed ? clock.remainingMs : null,
+        runningSince: clock.since,
+        idleMs: clock.idle[currentId] ?? 0,
+      },
+    }),
+    opening: opening
+      ? { order: opening.order, rolls: opening.rolls, currentId: opening.currentId }
+      : null,
     waiting:
       status !== 'active' && waitingId
-        ? { id: waitingId, ready: member.readyConnection === player.id }
+        ? {
+            id: waitingId,
+            ready: participants.some((row) => row.id === participantId && row.ready),
+          }
         : null,
   };
 }
 
-function valid(action: ReadyAction, player: Player): boolean {
-  return (
-    !!action &&
-    action.type === 'set-ready' &&
-    action.gameId === player.data.gameId &&
-    typeof action.actionId === 'string' &&
-    /^[a-zA-Z0-9_-]{1,128}$/.test(action.actionId) &&
-    Number.isSafeInteger(action.expectedVersion) &&
-    action.expectedVersion >= 0 &&
-    typeof action.waitingId === 'string' &&
-    action.waitingId.length > 0 &&
-    typeof action.ready === 'boolean'
-  );
+// F03 / F04. Старий запис Ready прив’язаний до попереднього з’єднання і вже не діє.
+function online(player: Player, id: string): string | undefined {
+  const room = 'game:' + player.data.gameId + ':participant:' + id;
+  return player.nsp.adapter.rooms.get(room)?.values().next().value;
 }
 
-class InvalidAction extends Error {}
-
-async function changeReady(pool: Pool, player: Player, action: ReadyAction): Promise<SyncReply> {
-  if (!valid(action, player)) return { status: 'invalid' };
+async function act(
+  pool: Pool,
+  player: Player,
+  action: RoomAction,
+  now: number,
+): Promise<SyncReply> {
   const { gameId, participantId, session } = player.data;
-  const { actionId, expectedVersion, waitingId, ready } = action;
+  if (!validAction(action, gameId)) return { status: 'invalid' };
+  const { actionId, expectedVersion } = action;
   const outcome = await applyAction(
     pool,
     { gameId, actorId: participantId, actionId, expectedVersion },
-    async (state, client) => {
-      const game = await client.query(
-        "SELECT FROM games WHERE id = $1 AND status IN ('waiting', 'paused') FOR UPDATE",
-        [gameId],
-      );
-      if (!game.rowCount || !player.connected || state['waitingId'] !== waitingId)
-        throw new InvalidAction();
-      const previous = state['ready'];
-      if (
-        previous !== undefined &&
-        (!previous || typeof previous !== 'object' || Array.isArray(previous))
-      )
-        throw new InvalidAction();
-      // E05. Команда задає бажане значення тільки для поточного учасника.
-      const entries = { ...previous };
-      if (ready) entries[participantId] = { [waitingId]: player.id };
-      else delete entries[participantId];
-      return { state: { ...state, ready: entries }, result: { ready, waitingId } };
-    },
+    (state, client) =>
+      changeRoom(
+        client,
+        state,
+        action,
+        participantId,
+        (id) => (player.connected ? online(player, id) : undefined),
+        now,
+      ),
     async (client) =>
       samePlayer(player, await membership(client, player.request.headers.cookie, session)),
   );
+  if (outcome.status === 'closed') return { status: 'closed' };
   if (outcome.status === 'unavailable') return { status: 'denied' };
   if (outcome.status === 'stale') {
     const current = await snapshot(pool, player);
     return current ? { status: 'stale', snapshot: current } : { status: 'denied' };
   }
-  // Не передаємо в мережу довільний результат із журналу інших типів дій.
-  const result = outcome.result;
-  if (typeof result['ready'] !== 'boolean' || typeof result['waitingId'] !== 'string')
-    return { status: 'invalid' };
-  return {
-    status: outcome.status,
-    version: outcome.version,
-    result: { ready: result['ready'], waitingId: result['waitingId'] },
-  };
+  const { result, version, status } = outcome;
+  const { waitingId, ready, change } = result;
+  const stepId = result['stepId'];
+  if (
+    (change === 'auction' ||
+      change === 'roll' ||
+      change === 'sell-shares' ||
+      change === 'set-stake' ||
+      change === 'choose-option' ||
+      change === 'confirm-result') &&
+    typeof stepId === 'string'
+  )
+    return { status, version, result: { change, stepId } };
+  if (typeof waitingId !== 'string') return { status: 'invalid' };
+  if (typeof ready === 'boolean') return { status, version, result: { waitingId, ready } };
+  if (
+    change === 'add-bot' ||
+    change === 'remove' ||
+    change === 'leave' ||
+    change === 'surrender' ||
+    change === 'award-loss'
+  )
+    return { status, version, result: { waitingId, change } };
+  return { status: 'invalid' };
 }
 
-export function attachGameSync(http: HttpServer, database: () => Pool) {
+export function attachGameSync(http: HttpServer, database: () => Pool, now = Date.now) {
   const io = new Server<GameRequests, GameEvents, never, Identity>(http, {
     serveClient: false,
     destroyUpgrade: false,
@@ -129,6 +225,78 @@ export function attachGameSync(http: HttpServer, database: () => Pool) {
     }
   });
 
+  async function lostAccess(player: Player) {
+    const { gameId, participantId } = player.data;
+    const result = await database().query(
+      'SELECT 1 FROM game_results WHERE game_id=$1 AND participant_id=$2',
+      [gameId, participantId],
+    );
+    return result.rowCount ? ('result' as const) : ('denied' as const);
+  }
+  // F06. У межах процесу розрив передує наступному входу навіть під час очікування БД.
+  const jobs = new Map<string, Promise<void>>();
+  function queue<T>(id: string, work: () => Promise<T>) {
+    const result = (jobs.get(id) ?? Promise.resolve()).then(work);
+    const tail = result.then(
+      () => {},
+      () => {},
+    );
+    jobs.set(id, tail);
+    void tail.then(() => {
+      if (jobs.get(id) === tail) jobs.delete(id);
+    });
+    return result;
+  }
+  const timers = new Map<string, NodeJS.Timeout>();
+  function schedule(snapshot: GameSnapshot) {
+    const { gameId, session } = snapshot;
+    clearTimeout(timers.get(gameId));
+    timers.delete(gameId);
+    if (!session || session.runningSince === null || snapshot.status !== 'active') return;
+    const bot = snapshot.participants.some((p) => p.id === session.currentId && p.bot);
+    const trade = snapshot.turn?.auction;
+    const delay = trade
+      ? trade.waiting.some((id) => snapshot.participants.some((p) => p.id === id && p.bot))
+        ? Math.min(botStepMs, trade.remainingMs ?? botStepMs)
+        : trade.remainingMs
+      : snapshot.turn?.phase === 'client-roll'
+        ? 500
+        : bot &&
+            (snapshot.turn?.phase === 'before-roll' ||
+              snapshot.turn?.phase === 'offer' ||
+              snapshot.turn?.phase === 'result')
+          ? botStepMs
+          : session.remainingMs;
+    if (delay === null) return;
+    const deadline = session.runningSince + delay;
+    function run() {
+      const left = deadline - now();
+      if (left > 0) {
+        timers.set(gameId, setTimeout(run, left).unref());
+        return;
+      }
+      timers.delete(gameId);
+      void tick(gameId).catch(() => {
+        timers.set(gameId, setTimeout(run, 1000).unref());
+      });
+    }
+    timers.set(gameId, setTimeout(run, Math.max(1, deadline - now())).unref());
+  }
+  http.on('close', () => {
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+  });
+  function tick(id: string) {
+    const at = now();
+    return queue(id, async () => {
+      const room = 'game:' + id;
+      const changed = await sessionEvent(database(), id, { type: 'tick' }, at, (pid) =>
+        io.sockets.adapter.rooms.has(room + ':participant:' + pid),
+      );
+      if (changed) await publish(room);
+      return changed;
+    });
+  }
   async function publish(room: string) {
     // E05. Після COMMIT заново перевіряємо права кожного адресата перед відправленням.
     for (const id of io.sockets.adapter.rooms.get(room) ?? []) {
@@ -136,9 +304,11 @@ export function attachGameSync(http: HttpServer, database: () => Pool) {
       if (!recipient) continue;
       try {
         const current = await snapshot(database(), recipient);
-        if (current) recipient.emit('update', current);
-        else {
-          recipient.emit('denied');
+        if (current) {
+          schedule(current);
+          recipient.emit('update', current);
+        } else {
+          recipient.emit(await lostAccess(recipient));
           recipient.disconnect(true);
         }
       } catch {
@@ -159,11 +329,47 @@ export function attachGameSync(http: HttpServer, database: () => Pool) {
     }
     void player.join(control);
     void player.join(room);
+    const { gameId, participantId } = player.data;
+    player.emit('time', now());
+    function observe(type: 'connect' | 'disconnect' | 'activity') {
+      const at = now();
+      void queue(gameId, async () => {
+        if (
+          type === 'activity' &&
+          !samePlayer(
+            player,
+            await membership(database(), player.request.headers.cookie, player.data.session),
+          )
+        )
+          return;
+        const changed = await sessionEvent(
+          database(),
+          gameId,
+          { type, actor: participantId },
+          at,
+          (id) => !!online(player, id),
+        );
+        if (changed) await publish(room);
+        else if (type !== 'activity') player.to(room).emit('resync');
+      }).catch(() => io.to(room).emit('resync'));
+    }
+    observe('connect');
+    player.on('disconnect', () => observe('disconnect'));
+    let lastActivity = -Infinity;
+    player.on('activity', () => {
+      if (now() - lastActivity < 500) return;
+      lastActivity = now();
+      observe('activity');
+    });
     let visited = false;
     player.on('sync', async (reply) => {
       if (typeof reply !== 'function') return;
       try {
-        const current = await snapshot(database(), player);
+        const current = await queue(gameId, async () => {
+          const value = await snapshot(database(), player);
+          if (value) schedule(value);
+          return value;
+        });
         if (current && !visited && player.connected) {
           await database().query(
             'UPDATE game_participants SET last_visited_at=clock_timestamp() WHERE game_id=$1 AND id=$2',
@@ -171,7 +377,11 @@ export function attachGameSync(http: HttpServer, database: () => Pool) {
           );
           visited = true;
         }
-        reply(current ? { status: 'snapshot', snapshot: current } : { status: 'denied' });
+        reply(
+          current
+            ? { status: 'snapshot', snapshot: current }
+            : { status: await lostAccess(player) },
+        );
       } catch {
         reply({ status: 'error' });
       }
@@ -179,13 +389,22 @@ export function attachGameSync(http: HttpServer, database: () => Pool) {
     player.on('action', async (action, reply) => {
       if (typeof reply !== 'function') return;
       try {
-        const outcome = await changeReady(database(), player, action);
+        const at = now();
+        const outcome = await queue(gameId, () => act(database(), player, action, at));
         reply(outcome);
-        if (outcome.status === 'applied') void publish(room);
+        if (outcome.status === 'closed') {
+          io.to(room).emit('closed');
+          io.in(room).disconnectSockets(true);
+        }
+        if (outcome.status === 'applied' && action.type === 'leave') {
+          player.emit('closed');
+          player.disconnect(true);
+        }
+        if (outcome.status === 'applied') void queue(gameId, () => publish(room));
       } catch (error) {
         reply({ status: error instanceof InvalidAction ? 'invalid' : 'error' });
       }
     });
   });
-  return Object.assign(io, { publishGame: (id: string) => publish('game:' + id) });
+  return Object.assign(io, { publishGame: (id: string) => publish('game:' + id), tick });
 }

@@ -1,0 +1,152 @@
+<section class="board" aria-label="Ігрове поле" [attr.data-circle]="route()">
+  <div class="stats" role="group" aria-label="Панель гравця">
+    @if (me(); as player) {
+      <div class="identity">
+        <span class="pawn" [style.background]="color(player)" aria-hidden="true">{{
+          initial(player.name)
+        }}</span>
+        <div>
+          <bdi>{{ player.name }}</bdi><small>{{
+            player.id === game().session?.currentId ? 'Ваш хід' : 'Спостерігаєте'
+          }}</small>
+        </div>
+      </div>
+    }
+    <div>
+      Баланс<strong>{{ amount(stats().balanceCents) }}</strong>
+    </div>
+    <div>
+      Борг<strong>{{ amount(stats().debtCents) }}</strong>
+    </div>
+    <div>
+      Імідж<strong>{{ stats().image }}</strong>
+    </div>
+    <div>
+      Товарний запас<strong>{{ stats().stock }}</strong>
+    </div>
+    @if (!stats().hasReachedOuter) {
+      <div>
+        Успішні угоди<strong>{{ stats().successfulDeals }}/5</strong>
+      </div>
+    }
+    <emw-player-panel
+      (sale)="sale.emit($event)"
+      [stats]="stats()"
+      [game]="game()"
+      [disabled]="disabled() || remaining() === 0"
+    />
+  </div>
+  <div #tabs class="routes" role="group" aria-label="Вибір кола">
+    @for (ring of rings; track ring.id) {
+      <button
+        type="button"
+        [attr.aria-controls]="'board-' + ring.id"
+        [attr.aria-pressed]="route() === ring.id"
+        (click)="switchTo(ring.id)"
+      >
+        {{ ring.name }}<small>{{ ring.cells.length }} клітинок · {{ ring.dice }}</small>
+      </button>
+    }
+  </div>
+  @for (ring of rings; track ring.id) {
+    <div
+      class="ring"
+      [id]="'board-' + ring.id"
+      [class.inner]="ring.id === 'inner'"
+      [class.inactive]="route() !== ring.id"
+      role="group"
+      [attr.aria-label]="ring.name"
+    >
+      @for (cell of ring.cells; track cell.number) {
+        <button
+          #square
+          type="button"
+          class="cell"
+          [style.--x]="cell.x"
+          [style.--y]="cell.y"
+          [style.color]="cell.color"
+          [attr.data-type]="cell.type"
+          [attr.aria-label]="cellLabel(cell)"
+          [attr.aria-pressed]="selected() === cell"
+          [attr.aria-current]="destination() === cell ? 'location' : null"
+          (click)="select(cell, square)"
+        >
+          <emw-board-photo [cell]="cell" />
+          <span class="number">{{ cell.label }}</span>
+          <span class="label" [class.long]="cell.name.length > 9">
+            @if (cell.market) {
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                @if (cell.type === 'company') {
+                  <path
+                    d="M1 18H19M3 18V7H10V18M10 7V2H17V18M6 10V11M6 14V15M13 6V7M13 10V11M13 14V15"
+                  />
+                } @else {
+                  <path d="M3 18V3Q6 1 10 3T17 3V12Q14 14 10 12T3 12" />
+                }
+              </svg>
+            }
+            {{ cell.name }}</span
+          >
+          @if (groups().get(cell); as occupants) {
+            <span class="pieces">
+              @for (person of occupants; track person.id) {
+                <span
+                  class="pawn"
+                  [class.mine]="person.id === game().participantId"
+                  [style.background]="color(person)"
+                  [title]="person.name"
+                  >{{ person.bot ? person.name.slice(-1) : initial(person.name) }}</span
+                >
+              }
+            </span>
+          }
+        </button>
+      }
+    </div>
+  }
+  <div class="rails" aria-hidden="true"><span>↑</span><span>↓</span></div>
+  <div class="legend">
+    <span>Зовнішнє коло <b>2D6</b></span
+    ><span>Внутрішнє коло <b>1D6</b></span>
+    @if (remaining() !== null) {
+      <span
+        >До пропуску <b>{{ remaining() }} с</b></span
+      >
+    }
+  </div>
+  @if (selected(); as cell) {
+    <section #details class="detail" aria-label="Довідка про клітинку" aria-live="polite">
+      <emw-board-photo class="enlarged" [cell]="cell" />
+      <div class="description" tabindex="0">
+        <div class="meta">{{ cell.meta }}</div>
+        <h3>{{ cell.name }}</h3>
+        @if (cell.price) {
+          <strong>{{ cell.price }}</strong>
+        }
+        @if (cell.type === 'company' && game().freeShares; as free) {
+          <p>Вільно в банку {{ free[cell.name] }} із 2 000</p>
+        }
+        @if (cell.type === 'tender' && game().tenderOwners) {
+          <p>
+            Власник · <bdi>{{ ownerName(cell.name) ?? 'Банк' }}</bdi>
+          </p>
+        }
+        <p>{{ cell.rule }}</p>
+        @if (groups().get(cell); as occupants) {
+          <p>
+            На клітинці
+            @for (player of occupants; track player.id; let last = $last) {
+              <bdi>{{ player.name }}</bdi>{{ last ? '' : ', ' }}
+            }
+          </p>
+        }
+      </div>
+      <button class="close" type="button" aria-label="Закрити довідку" (click)="close()">×</button>
+    </section>
+  } @else {
+    <div class="brand">
+      <img src="logo.svg" width="68" height="68" alt="" /> <strong>Бізнес монополія</strong
+      ><span>Оберіть клітинку, щоб побачити її дію</span>
+    </div>
+  }
+</section>

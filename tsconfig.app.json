@@ -6,6 +6,6 @@
     "rewriteRelativeImportExtensions": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "src/contracts/*.mts"],
   "exclude": ["src/**/*.spec.ts"]
 }

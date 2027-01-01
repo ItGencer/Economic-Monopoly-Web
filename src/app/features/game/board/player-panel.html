@@ -1,0 +1,197 @@
+<button class="portfolio" type="button" aria-haspopup="dialog" (click)="panel.showModal()">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="2" y="7" width="20" height="14" rx="3" />
+    <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 11q10 5 20 0M12 12v4" />
+  </svg>
+  Мої активи
+</button>
+<dialog #panel aria-labelledby="assets-title" (close)="preview.set(null)">
+  <header>
+    <div>
+      <h2 id="assets-title">Мої активи</h2>
+      <div role="status">
+        @if (mine()) {
+          Ваш хід
+        } @else {
+          Спостерігаєте · Ходить <bdi>{{ actor()?.name }}</bdi>
+        }
+      </div>
+    </div>
+    <button type="button" aria-label="Закрити панель" (click)="panel.close()">×</button>
+  </header>
+  <div class="assets">
+    @if (game().turn?.sale; as receipt) {
+      <p role="status">{{ receipt }}</p>
+    }
+    <dl>
+      <div>
+        <dt>Баланс</dt>
+        <dd>{{ format(stats().balanceCents / 100) }}</dd>
+      </div>
+      <div>
+        <dt>Борг</dt>
+        <dd [class.debt]="stats().debtCents > 0">{{ format(stats().debtCents / 100) }}</dd>
+      </div>
+      <div>
+        <dt>Імідж</dt>
+        <dd>{{ stats().image }}</dd>
+      </div>
+      <div>
+        <dt>Товарний запас</dt>
+        <dd>{{ format(stats().stock) }}</dd>
+      </div>
+    </dl>
+    @if (stats().hasReachedOuter && stats().debtCents > 0) {
+      <p class="notice">
+        До погашення боргу залишилося {{ format(stats().debtCents / 100) }}. Після повного погашення
+        ви автоматично повернетеся на зовнішнє коло.
+      </p>
+    }
+    <section>
+      <h3>
+        Пакети акцій <span>{{ packages().length }}</span>
+      </h3>
+      @if (packages().length) {
+        <table aria-label="Власні пакети акцій">
+          <thead>
+            <tr>
+              <th scope="col">Компанія</th>
+              <th scope="col">Акції</th>
+              <th scope="col">Частка</th>
+              <th scope="col">Викуп за 1 шт.</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of packages(); track item.name) {
+              @let selected = preview()?.name === item.name;
+              <tr [class.selected]="selected">
+                <th scope="row">{{ item.name }}</th>
+                <td>{{ format(item.count) }}</td>
+                <td>{{ format(item.percent) }}%</td>
+                <td>{{ item.buyback }}</td>
+              </tr>
+              @if (preview(); as sale) {
+                @let quantity = selected ? sale.quantity : '';
+                @let amount = payout(quantity, item.count, item.buyback);
+                <tr [class.selected]="selected">
+                  <td colspan="4">
+                    <div class="estimate">
+                      <label
+                        >Кількість від 1 до {{ format(item.count) }}
+                        <input
+                          class="field"
+                          #qty
+                          inputmode="numeric"
+                          [attr.aria-label]="'Кількість акцій «' + item.name + '»'"
+                          [value]="quantity"
+                          [attr.aria-invalid]="!!quantity && !amount"
+                          (focus)="!selected && preview.set({ name: item.name, quantity: '' })"
+                          (input)="preview.set({ name: item.name, quantity: qty.value })"
+                        />
+                      </label>
+                      <output>{{
+                        quantity && !amount ? 'Перевірте кількість' : 'Виплата ' + (amount ?? '—')
+                      }}</output>
+                      <button
+                        type="button"
+                        class="button"
+                        [disabled]="!amount || confirming()"
+                        (click)="confirming.set(true)"
+                      >
+                        Продати
+                      </button>
+                    </div>
+                    @if (amount) {
+                      @let info = details(item.name, quantity, item.count, item.buyback);
+                      <p>
+                        Втрата {{ format(info.loss) }} (20%) · Залишиться
+                        {{ format(info.left) }} акцій ({{ format(info.left / 20) }}%)
+                      </p>
+                      @if (confirming()) {
+                        <div class="confirm" role="group" aria-label="Підтвердження продажу">
+                          <strong
+                            >Продати акції «{{ item.name }}» ({{ format(info.n) }} шт.)?</strong
+                          >
+                          <p>
+                            Вартість придбання {{ format(info.cost) }}. Банк поверне
+                            {{ format(info.paid) }}.
+                          </p>
+                          @if (stats().debtCents) {
+                            <p>
+                              Погашення {{ format(info.repaid) }} · Залишок боргу
+                              {{ format(info.debt) }} · На баланс {{ format(info.added) }}
+                            </p>
+                          }
+                          @if (info.loseOffice) {
+                            <p class="debt">Ви втратите посаду директора «{{ item.name }}».</p>
+                          }
+                          <button
+                            type="button"
+                            class="button button--accent"
+                            data-turn-action
+                            [disabled]="disabled()"
+                            (click)="confirmSale()"
+                          >
+                            Підтвердити продаж
+                          </button>
+                          <button type="button" class="button" (click)="confirming.set(false)">
+                            Скасувати
+                          </button>
+                        </div>
+                      }
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+        @if (canSell()) {
+          <button
+            type="button"
+            class="button button--accent"
+            [attr.aria-expanded]="!!preview()"
+            (click)="preview.set(preview() ? null : { name: '', quantity: '' })"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 13V5h8l10 10-8 8z" />
+              <circle cx="9" cy="10" r="1.5" />
+            </svg>
+            {{ preview() ? 'Закрити розрахунок' : 'Продати свої акції' }}
+          </button>
+        } @else {
+          <p>Продаж доступний лише до кидка у свій хід.</p>
+        }
+      } @else {
+        <p>У вас поки немає акцій.</p>
+      }
+    </section>
+    <section>
+      <h3>
+        Власні тендери <span>{{ tenders().length }}</span>
+      </h3>
+      @if (tenders().length) {
+        <ul>
+          @for (tender of tenders(); track tender.name) {
+            <li>
+              {{ tender.name }} <strong>{{ format(tender.price) }}</strong>
+            </li>
+          }
+        </ul>
+        <div class="total">
+          Загальна вартість тендерів <strong>{{ format(total()) }}</strong>
+        </div>
+        <p>
+          Кожен прохід або зупинка на власному тендері поповнює товарний запас на його вартість.
+        </p>
+      } @else {
+        <p>У вас поки немає тендерів.</p>
+      }
+      @if (stats().stock === 0) {
+        <p>Запас порожній. Продаж клієнту недоступний.</p>
+      } @else {
+        <p>Продаж товару можливий лише під час зупинки на клітинці «Клієнт».</p>
+      }
+    </section>
+  </div>
+</dialog>

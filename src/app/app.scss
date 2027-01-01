@@ -1,6 +1,22 @@
 @use '../styles/theme' as t;
 
 :host {
+  &:has(emw-board) {
+    // E02 / F31. Залишаємо місце над полем для результату й підтвердження.
+    max-inline-size: min(1560px, max(1024px, calc(160vh - 280px)));
+    padding-inline: clamp(6px, 1.3vw, 16px);
+    .site-header {
+      padding-block: 10px;
+    }
+    .site-main {
+      padding: 0;
+      display: block;
+      min-block-size: auto;
+    }
+    .site-main::before {
+      content: none;
+    }
+  }
   display: flex;
   flex-direction: column;
   container-type: inline-size;
@@ -50,6 +66,13 @@
 }
 
 .site-main {
+  &:has(emw-room) {
+    display: block;
+    padding: clamp(1.25rem, 5cqi, 3rem);
+    &::after {
+      content: none;
+    }
+  }
   &:has(> emw-rules-page) {
     display: block;
     padding: 0;

@@ -11,6 +11,8 @@ const initial: GameSnapshot = {
   status: 'waiting',
   savedAt: '2026-12-30T10:00:00Z',
   waiting: { id: 'w1', ready: false },
+  participants: [],
+  opening: null,
 };
 function channel() {
   const handlers = new Map<string, (...args: unknown[]) => void>();
@@ -126,5 +128,72 @@ describe('E05 / F06. Синхронізація партії', () => {
     expect(first.disconnect).toHaveBeenCalled();
     expect(sync.snapshot()).toBeNull();
     expect(sync.status()).toBe('loading');
+  });
+
+  it('очищає лише копію закритої кімнати й останнє посилання на неї', async () => {
+    const socket = channel();
+    localStorage.setItem('emw.game.other', 'other');
+    sync.open('008251-olena');
+    socket.emitWithAck.mockResolvedValueOnce({ status: 'snapshot', snapshot: initial });
+    await socket.emit('connect');
+    socket.emit('closed');
+    expect(sync.status()).toBe('closed');
+    expect(localStorage.getItem('emw.game.game-1')).toBeNull();
+    expect(localStorage.getItem('emw.lastGameId')).toBeNull();
+    expect(localStorage.getItem('emw.game.other')).toBe('other');
+  });
+  it('S02. Дія доступна тільки на своєму кроці, повтор після втрати відповіді має той самий ID', async () => {
+    const socket = channel();
+    sync.open('008251-olena');
+    const intent = { type: 'choose-option', stepId: 'offer-1', optionId: 'take' } as const;
+    const active: GameSnapshot = {
+      ...initial,
+      status: 'active',
+      waiting: null,
+      session: {
+        currentId: 'p1',
+        remainingMs: 120000,
+        runningSince: 0,
+        idleMs: 0,
+        reason: null,
+        inactiveId: null,
+      },
+      turn: {
+        phase: 'offer',
+        bonus: false,
+        prompt: 'Оберіть дію',
+        allowed: [{ label: 'Прийняти', intent }],
+      },
+    };
+    const reply = { status: 'snapshot', snapshot: active };
+    socket.emitWithAck.mockResolvedValueOnce(reply);
+    await socket.emit('connect');
+    await sync.send({ ...intent, stepId: 'old' });
+    await sync.send({ ...intent, optionId: 'unknown' });
+    expect(socket.emitWithAck.mock.calls).toEqual([['sync']]);
+    socket.emitWithAck.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(reply);
+    await sync.send(intent);
+    socket.emitWithAck.mockResolvedValueOnce({
+      status: 'stale',
+      snapshot: { ...active, version: 1, session: { ...active.session, currentId: 'p2' } },
+    });
+    await sync.send(intent);
+    await sync.send(intent);
+    socket.emit('update', {
+      ...active,
+      version: 2,
+      status: 'paused',
+      waiting: { id: 'pause', ready: false },
+    });
+    await sync.send(intent);
+    const actions = socket.emitWithAck.mock.calls.filter(([event]) => event === 'action');
+    expect(actions.length).toBe(2);
+    expect(actions[0]).toEqual(actions[1]);
+    expect(actions[0]?.[1]).toMatchObject({
+      ...intent,
+      waitingId: 'active',
+      expectedVersion: 0,
+      gameId: initial.gameId,
+    });
   });
 });

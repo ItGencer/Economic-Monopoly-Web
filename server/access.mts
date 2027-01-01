@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
-import type { GameSnapshot } from '../src/contracts/game-sync.ts';
+import type { GameSnapshot, Position, BoardStats } from '../src/contracts/game-sync.ts';
+import type { Clock, Session } from './session.mts';
+import type { TurnRecord } from './turn.mts';
 import type { GuestProfile } from '../src/contracts/profile.ts';
 import { enterGame, listGames, parseEntry, resolveEntry } from './game-entry.mts';
 
@@ -59,17 +61,69 @@ export async function membership(
     version: number | null;
     savedAt: Date | null;
     waitingId: string | null;
-    readyConnection: string | null;
+    roster: {
+      id: string;
+      name: string;
+      owner: boolean;
+      bot: boolean;
+      connection: string | null;
+      position: Position | null;
+    }[];
+    stats: (Omit<BoardStats, 'canSellShares'> & { skipTurn: boolean }) | null;
+    opening: GameSnapshot['opening'];
+    clock: Clock | null;
+    turn: TurnRecord;
+    assets: Session['players'] | null;
+    bank: Session['bank'] | null;
+    tenderOwners: Record<string, string> | null;
   }>(
     `SELECT g.id AS "gameId", p.id AS "participantId", g.status,
             v.version, v.updated_at AS "savedAt",
             CASE WHEN jsonb_typeof(v.state->'waitingId') = 'string'
               THEN v.state->>'waitingId' END AS "waitingId",
-            v.state->'ready'->p.id::text->>(v.state->>'waitingId') AS "readyConnection"
+            v.state->'opening' AS opening,
+            v.state->'clock' AS clock,
+            CASE WHEN g.status='active' AND own.player IS NOT NULL THEN jsonb_build_object(
+              'balanceCents',own.player->'balanceCents','debtCents',own.player->'debtCents',
+              'image',own.player->'image','stock',own.player->'stock',
+              'successfulDeals',own.player->'successfulDeals','hasReachedOuter',own.player->'hasReachedOuter',
+              'shares',own.player->'shares','tenders',own.player->'tenders','skipTurn',own.player->'skipTurn'
+            ) END AS stats,
+            jsonb_build_object('currentId',v.state->'currentId','phase',v.state->'phase',
+              'rollId',v.state->'rollId','round',v.state->'round','movement',v.state->'movement',
+              'luckyBonus',v.state->'luckyBonus','skipped',v.state->'skipped',
+              'actorCircle',own.player->'circle','skipTurn',own.player->'skipTurn',
+              'bonusTurn',v.state->'bonusTurn','extraTurn',v.state->'extraTurn',
+              'shareDraw',v.state->'shareDraw','tenderPayment',v.state->'tenderPayment',
+              'trade',v.state->'trade','auctions',v.state->'auctions',
+              'sale',CASE WHEN v.state->>'currentId'=p.id::text THEN v.state->'sale' END,
+              'clientRoll',CASE WHEN v.state->>'currentId'=p.id::text THEN v.state->'clientRoll' END,
+              'pending',CASE WHEN g.status='active' AND v.state->>'currentId'=p.id::text THEN v.state->'pending' END,
+              'cellResult',CASE WHEN g.status='active' AND v.state->>'currentId'=p.id::text THEN v.state->'cellResult' END) AS turn,
+            CASE WHEN g.status='paused' AND g.owner_id=p.profile_id THEN v.state->'players' END AS assets,
+            CASE WHEN g.status='active' OR (g.status='paused' AND g.owner_id=p.profile_id) THEN v.state->'bank' END AS bank,
+            CASE WHEN g.status='active' THEN
+              (SELECT jsonb_object_agg(t.name,holder.key) FROM jsonb_each(v.state->'players') holder
+               CROSS JOIN LATERAL jsonb_array_elements_text(holder.value->'tenders') AS t(name))
+            END AS "tenderOwners",
+            (SELECT jsonb_agg(jsonb_build_object(
+               'id',m.id,'name',coalesce(n.nickname,m.bot_name),
+               'owner',m.profile_id IS NOT DISTINCT FROM g.owner_id,
+               'bot',m.profile_id IS NULL,
+               'position',CASE WHEN v.state->'players'->m.id::text IS NOT NULL THEN jsonb_build_object(
+                 'circle',v.state->'players'->m.id::text->'circle','cell',v.state->'players'->m.id::text->'cell','seat',m.seat
+               ) END,
+               'connection',v.state->'ready'->m.id::text->>(v.state->>'waitingId')
+             ) ORDER BY m.seat)
+             FROM game_participants m LEFT JOIN profiles n ON n.id=m.profile_id
+             WHERE m.game_id=g.id AND m.eliminated_at IS NULL
+               AND NOT EXISTS(SELECT FROM game_results r WHERE r.game_id=g.id AND r.participant_id=m.id)
+            ) AS roster
      FROM guest_sessions s
      JOIN game_participants p ON p.profile_id = s.profile_id
      JOIN games g ON g.id = p.game_id
      LEFT JOIN game_versions v ON v.game_id = g.id
+     CROSS JOIN LATERAL (SELECT v.state->'players'->p.id::text AS player) own
      WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()
        AND g.code = $2 AND g.creator_slug = $3
        AND g.status IN ('waiting', 'active', 'paused') AND p.eliminated_at IS NULL

@@ -1,0 +1,195 @@
+@use '../../../styles/theme' as t;
+.turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  margin-block-end: 10px;
+  border-radius: t.$control-radius;
+  background: t.$cream;
+  color: t.$ink;
+  font-size: 0.875rem;
+  &__summary {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  h2 {
+    font-size: 1.25rem;
+    margin: 0;
+  }
+  h2 span {
+    font: 600 0.875rem t.$text;
+  }
+  p {
+    margin: 4px 0 0;
+  }
+  &__owner,
+  .timer {
+    font-weight: 600;
+    color: t.$muted;
+  }
+  .timer strong {
+    white-space: nowrap;
+    color: t.$ink;
+  }
+  &__move,
+  &__actions,
+  &__dice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  &__actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    &--choice {
+      justify-content: flex-end;
+    }
+  }
+  &__terms {
+    margin: 10px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    div {
+      border-inline-start: 3px solid t.$gold;
+      padding-inline-start: 8px;
+    }
+    dt {
+      color: t.$muted;
+      font-size: 0.8125rem;
+    }
+    dd {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+  }
+  &--tax &__summary {
+    flex-basis: 100%;
+  }
+  &--tax &__actions {
+    margin-inline-start: auto;
+  }
+  &__event {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-block: 10px 4px;
+    line-height: 1.45;
+    p {
+      flex: 1 1 13rem;
+      margin: 0;
+    }
+  }
+  &__card {
+    width: min(100%, 15rem);
+    margin: 0 auto;
+    background: white;
+    border-radius: t.$control-radius;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(t.$ink, 0.14);
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    figcaption {
+      padding: 10px 14px;
+    }
+    strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 1.375rem;
+    }
+  }
+  &__expense {
+    color: t.$error;
+  }
+  &__risk {
+    margin-block-start: 10px;
+    padding: 8px 12px;
+    border-inline-start: 3px solid t.$ink;
+    background: t.$subtle;
+    line-height: 1.5;
+  }
+  .turn__blocked:disabled {
+    display: grid;
+    gap: 2px;
+    padding-block: 5px;
+    color: t.$muted;
+    border: 1px dashed currentColor;
+    background: transparent;
+    opacity: 1;
+    small {
+      color: inherit;
+      font-weight: 400;
+    }
+  }
+  &__stake {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    font-weight: 700;
+    select {
+      width: 8rem;
+      padding-inline: 10px;
+    }
+  }
+  &__quantity {
+    display: grid;
+    gap: 4px;
+    width: min(100%, 12rem);
+    font-weight: 600;
+    input {
+      min-width: 0;
+      width: 100%;
+    }
+    span {
+      color: t.$error;
+    }
+  }
+  &__move {
+    margin-block-start: 4px;
+  }
+  &__dice {
+    gap: 4px;
+  }
+  svg {
+    width: 30px;
+    background: t.$ink;
+    fill: t.$cream;
+    border-radius: 6px;
+  }
+  @container (width < 34rem) {
+    padding: 10px;
+    &__summary {
+      flex-basis: 100%;
+    }
+    .timer {
+      flex: 1 0 6rem;
+      font-size: 0.8125rem;
+    }
+    &__actions {
+      flex: 1 1 9rem;
+      &--choice {
+        flex-basis: 100%;
+      }
+    }
+    &__stake select {
+      flex: 1;
+    }
+    &__terms {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    button {
+      flex: auto;
+      padding-inline: 8px;
+    }
+  }
+}

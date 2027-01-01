@@ -22,13 +22,17 @@ export async function listGames(pool: Pool, profile: string): Promise<GameLink[]
 // F03. Для загального входу враховуємо також останню партію із записаним результатом.
 export async function resolveEntry(pool: Pool, profile: string, session?: string) {
   const { rows } = await pool.query<GameEntry>(
-    `SELECT ${fields},r.outcome ${participation}
+    `SELECT ${fields},r.outcome,r.reason,
+      (SELECT state->'finish'->>'reason' FROM game_versions WHERE game_id=g.id) AS summary ${participation}
  WHERE p.profile_id=$1 AND ((${active}) OR r.outcome IS NOT NULL)
  AND ($2::text IS NULL OR g.code || '-' || g.creator_slug = $2)
  ${recent} LIMIT 1`,
     [profile, session ?? null],
   );
-  return rows[0] ?? null;
+  const entry = rows[0];
+  if (entry && !entry.reason) delete entry.reason;
+  if (entry && !entry.summary) delete entry.summary;
+  return entry ?? null;
 }
 
 export function parseEntry(body: unknown): EntryRequest | null {

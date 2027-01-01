@@ -3,7 +3,11 @@ export interface GameLink {
   code: string;
   session: string;
 }
-export type GameEntry = GameLink & { outcome: 'win' | 'loss' | 'cancelled' | null };
+export type GameEntry = GameLink & {
+  outcome: 'win' | 'loss' | 'cancelled' | null;
+  reason?: string;
+  summary?: string;
+};
 
 export type EntryRequest =
   | { mode: 'create'; actionId: string; level: 'low' | 'medium' | 'high' }

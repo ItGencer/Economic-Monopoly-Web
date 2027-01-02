@@ -2,7 +2,8 @@ import { finishSeries } from './auction.mts';
 import type { PoolClient } from 'pg';
 import type { RoomAction } from '../src/contracts/game-sync.ts';
 import { checkpoint, type Session, type Seat } from './session.mts';
-import { clearTurn, InvalidAction, nextTurn } from './turn.mts';
+import { archiveGame } from './history.mts';
+import { InvalidAction, nextTurn } from './turn.mts';
 
 const reasons = {
   surrender: 'Добровільна здача',
@@ -83,27 +84,9 @@ export async function eliminate(
   seats.splice(seats.indexOf(target), 1);
   const successor = cycle.map((pid) => seats.find((s) => s.id === pid)).find((s) => s?.profile_id);
   if (cycle.length === 1 || !successor) {
-    if (cycle.length === 1) {
-      await client.query(
-        `INSERT INTO game_results(game_id,participant_id,outcome,reason,assets)
- VALUES($1,$2,'win','Єдиний учасник, що залишився',$3)`,
-        [gameId, cycle[0], players[cycle[0]!]],
-      );
-    }
-    state['finish'] =
-      cycle.length === 1
-        ? { winnerId: cycle[0]! }
-        : { winnerId: null, reason: 'Завершено без переможця' };
-    delete state.waitingId;
-    delete state.ready;
-    Reflect.deleteProperty(state, 'currentId');
-    clearTurn(state);
-    clock.since = null;
-    await client.query(
-      "UPDATE games SET status='finished',ended_at=clock_timestamp(),owner_id=NULL WHERE id=$1",
-      [gameId],
-    );
-    return true;
+    return cycle.length === 1
+      ? archiveGame(client, gameId, state, 'last', cycle[0]!)
+      : archiveGame(client, gameId, state, 'no-winner');
   }
   if (target.owner) {
     await client.query('UPDATE games SET owner_id=$2 WHERE id=$1', [gameId, successor.profile_id]);
@@ -122,5 +105,5 @@ export async function eliminate(
       state.phase = trade.stage === 'draw' ? 'd20' : 'auction';
     }
   }
-  return false;
+  return null;
 }

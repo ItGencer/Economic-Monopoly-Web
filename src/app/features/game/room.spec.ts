@@ -27,6 +27,39 @@ function mount(participantId: string) {
   return { fixture, root, game, actions };
 }
 
+describe('F10. Скасування після старту', () => {
+  for (const status of ['paused', 'active'] as const) {
+    it(status + ' — потрібна згода творця', () => {
+      for (const id of ['a', 'b']) {
+        const { fixture, root, game, actions } = mount(id);
+        fixture.componentRef.setInput('game', {
+          ...game,
+          status,
+          waiting: status === 'active' ? null : game.waiting,
+        });
+        fixture.detectChanges();
+        const dialog = root.querySelector<HTMLDialogElement>(
+          'dialog[aria-labelledby="cancel-title"]',
+        );
+        if (id === 'b') {
+          expect(dialog).toBeNull();
+          continue;
+        }
+        expect(dialog).toBeTruthy();
+        dialog!.showModal = () => (dialog!.open = true);
+        dialog!.close = () => (dialog!.open = false);
+        const trigger = dialog!.previousElementSibling as HTMLButtonElement;
+        trigger.click();
+        dialog!.querySelector<HTMLButtonElement>('[autofocus]')!.click();
+        expect(actions).toEqual([]);
+        trigger.click();
+        dialog!.querySelector<HTMLButtonElement>('.link')!.click();
+        expect(actions).toEqual([{ type: 'cancel-game', confirmed: true }]);
+      }
+    });
+  }
+});
+
 describe('F25 / F26. Посади', () => {
   it('Показує штраф до згоди, індекс до кидка та окремі доданки фіналу', () => {
     const { game, fixture, root, actions } = mount('a');

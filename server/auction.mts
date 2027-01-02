@@ -250,16 +250,3 @@ export function expireBids(s: Session) {
   verifyHoldings(s, t);
   for (const id of [...t.waiting]) answer(s, t, id, 0);
 }
-
-// До стратегій DEV-28 бот виставляє мінімальний пакет, пропонує мінімум
-// у межах коштів та не підвищує. Перевірки ті самі, що й для людей.
-export function auctionBot(s: Session, id: string) {
-  const t = s.trade!;
-  const base = { type: 'auction', stepId: t.stepId } as const;
-  if (t.stage === 'draw') return playAuction(s, id, { ...base, decision: 'draw' });
-  if (t.stage === 'list') return playAuction(s, id, { ...base, decision: 'list', quantity: 20 });
-  const amountCents = minimumBid(t, id);
-  if (t.stage === 'closed' && amountCents <= s.players[id]!.balanceCents)
-    return playAuction(s, id, { ...base, decision: 'bid', amountCents });
-  playAuction(s, id, { ...base, decision: 'pass' });
-}

@@ -1,0 +1,155 @@
+@use '../../../styles/theme' as t;
+:host {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+h2,
+h3,
+p,
+dl,
+ul,
+dd {
+  margin: 0;
+}
+.stats {
+  --win: #{t.$ink};
+  --loss: #{t.$error};
+  --cancel: #bb8220;
+  background: t.$cream;
+  color: t.$ink;
+  border-radius: t.$control-radius;
+  padding: clamp(1rem, 4cqi, 1.5rem);
+  &__body {
+    display: grid;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  &__figure {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+  }
+  &__pie {
+    inline-size: 6.5rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: conic-gradient(
+      var(--win) 0 var(--wins),
+      var(--loss) var(--wins) var(--played),
+      var(--cancel) var(--played)
+    );
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+  }
+  dt::before {
+    content: '';
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    margin-right: 0.5rem;
+    background: var(--win);
+  }
+  dl div:nth-child(2) dt::before {
+    background: var(--loss);
+  }
+  dl div:last-child dt::before {
+    background: var(--cancel);
+  }
+  dd {
+    font-weight: 700;
+  }
+  &__rate {
+    border-top: 1px solid rgba(t.$ink, 0.25);
+    padding-top: 0.75rem;
+    grid-column: 1/-1;
+  }
+  &__rate strong {
+    display: block;
+    font: 700 2rem t.$heading;
+  }
+}
+.history {
+  &__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    border-bottom: 1px solid rgba(t.$gold, 0.45);
+  }
+  button {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: inherit;
+    padding: 0.625rem 0.25rem;
+    cursor: pointer;
+    min-height: t.$control-height;
+    font-weight: 600;
+  }
+  button[aria-selected='true'] {
+    border-color: t.$gold;
+    color: t.$gold;
+  }
+  h3 {
+    margin-top: 1.25rem;
+  }
+  h3 span {
+    color: t.$gold;
+    font: 600 1rem t.$text;
+    margin-left: 0.4rem;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid rgba(t.$cream, 0.22);
+  }
+  &__row div {
+    flex: 1 1 18rem;
+    min-inline-size: 0;
+  }
+  p,
+  &__empty {
+    color: t.$subtle;
+    font-size: t.$small-size;
+    margin: 0.25rem 0;
+  }
+  a {
+    color: t.$gold;
+    display: inline-flex;
+    align-items: center;
+    min-height: t.$control-height;
+    font-weight: 600;
+  }
+}
+@container (min-width:21rem) {
+  .stats__body {
+    grid-template-columns: auto 1fr;
+    gap: 1rem 1.5rem;
+  }
+}
+@container (min-width:34rem) {
+  .stats__body {
+    grid-template-columns: auto 1fr 1fr;
+  }
+  .stats__rate {
+    border: 0;
+    border-left: 1px solid rgba(t.$ink, 0.25);
+    padding: 0 0 0 1.25rem;
+    grid-column: auto;
+  }
+}

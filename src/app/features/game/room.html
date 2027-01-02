@@ -606,6 +606,31 @@
     >
       Здатися
     </button>
+    @if (owner()) {
+      <button class="link" type="button" [disabled]="disabled()" (click)="cancelGame.showModal()">
+        Скасувати партію
+      </button>
+      <dialog #cancelGame aria-labelledby="cancel-title" aria-describedby="cancel-warning">
+        <h2 id="cancel-title">Скасувати партію для всіх?</h2>
+        <p id="cancel-warning">
+          Гра завершиться без переможця. Чинні учасники отримають результат «Скасовано». Уже
+          записані поразки збережуться. Продовжити партію буде неможливо.
+        </p>
+        <div class="actions">
+          <button class="button" type="button" autofocus (click)="cancelGame.close()">
+            Залишитися
+          </button>
+          <button
+            class="link"
+            type="button"
+            [disabled]="disabled()"
+            (click)="cancelGame.close(); action.emit({ type: 'cancel-game', confirmed: true })"
+          >
+            Так, скасувати партію
+          </button>
+        </div>
+      </dialog>
+    }
   </div>
 } @else if (state.status === 'waiting') {
   <div class="actions">

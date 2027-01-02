@@ -240,6 +240,7 @@ export type RoomIntent =
   | { type: 'remove'; targetId: string }
   | { type: 'leave' }
   | { type: 'delete-room'; confirmed: true }
+  | { type: 'cancel-game'; confirmed: true }
   | { type: 'surrender'; confirmed: true }
   | { type: 'award-loss'; targetId: string; reason: 'absence' | 'inactivity'; confirmed: true };
 export type RoomAction = Envelope & RoomIntent;
@@ -253,7 +254,7 @@ export type SyncReply =
         | { change: TurnIntent['type'] | 'auction'; stepId: string }
         | { ready: boolean; waitingId: string }
         | {
-            change: 'add-bot' | 'remove' | 'leave' | 'surrender' | 'award-loss';
+            change: 'add-bot' | 'remove' | 'leave' | 'surrender' | 'award-loss' | 'cancel-game';
             waitingId: string;
           };
     }

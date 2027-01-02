@@ -14,11 +14,11 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import type { GuestProfile } from '../../../contracts/profile';
 import { ProfileService } from './profile-service';
-import { AvailableGames } from '../home/available-games';
+import { GameHistory } from './game-history';
 
 @Component({
   selector: 'emw-profile-page',
-  imports: [ReactiveFormsModule, RouterLink, AvailableGames],
+  imports: [ReactiveFormsModule, RouterLink, GameHistory],
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.scss',
 })

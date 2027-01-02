@@ -1,0 +1,128 @@
+@use '../../../styles/theme' as t;
+:host {
+  display: block;
+  container-type: inline-size;
+}
+.report__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(t.$gold, 0.4);
+}
+h1 {
+  font-size: clamp(1.375rem, 4cqi, 2rem);
+  margin: 0 0 0.375rem;
+}
+.report__outcome,
+.report__winner {
+  font: 700 1.375rem t.$heading;
+  color: t.$gold;
+}
+.report__winner {
+  margin-bottom: 0;
+}
+.report__outcome small {
+  margin: 0 0 0.25rem;
+  color: t.$subtle;
+  font: 400 t.$small-size t.$text;
+}
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  color: t.$ink;
+  font-size: t.$small-size;
+}
+caption {
+  font: 700 1.25rem t.$heading;
+  text-align: left;
+  color: t.$cream;
+  padding: 1rem 0;
+}
+th,
+td {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.875rem 0.5rem;
+  border-bottom: 1px solid rgba(t.$ink, 0.2);
+}
+thead th {
+  background: t.$gold;
+}
+thead th:first-child {
+  width: 15%;
+  border-start-start-radius: 0.5rem;
+}
+thead th:nth-child(2) {
+  width: 16%;
+}
+thead th:last-child {
+  border-start-end-radius: 0.5rem;
+}
+tbody {
+  background: t.$cream;
+}
+.report__self {
+  background: #fce9bc;
+}
+td span {
+  display: none;
+}
+small {
+  display: block;
+  margin-top: 0.25rem;
+  color: t.$muted;
+}
+a {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1.5rem;
+  text-decoration: none;
+}
+@container (width < 60rem) {
+  table,
+  caption {
+    display: block;
+  }
+  thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  tbody {
+    display: grid;
+    gap: 0.875rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+    background: none;
+  }
+  tr {
+    background: t.$cream;
+    border-radius: 0.625rem;
+    padding: 0.25rem 0.875rem;
+  }
+  tr th {
+    display: block;
+    font-size: 1rem;
+  }
+  th,
+  td {
+    padding: 0.5rem 0;
+  }
+  td {
+    display: grid;
+    grid-template-columns: 4.8rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  td span {
+    display: block;
+    color: t.$muted;
+  }
+  td:last-child {
+    border: 0;
+  }
+}

@@ -1,0 +1,119 @@
+@if (history(); as data) {
+  @let stats = data.stats;
+  <section class="stats" aria-labelledby="stats-heading">
+    <h2 id="stats-heading">Статистика</h2>
+    <div class="stats__body">
+      <div class="stats__figure">
+        @if (chart(); as arc) {
+          <div
+            class="stats__pie"
+            aria-hidden="true"
+            [style.--wins]="arc.wins"
+            [style.--played]="arc.played"
+          ></div>
+        }
+        <strong>Усього {{ stats.total }}</strong>
+      </div>
+      <dl>
+        <div>
+          <dt>Перемоги</dt>
+          <dd>{{ stats.win }}</dd>
+        </div>
+        <div>
+          <dt>Поразки</dt>
+          <dd>{{ stats.loss }}</dd>
+        </div>
+        <div>
+          <dt>Скасування</dt>
+          <dd>{{ stats.cancelled }}</dd>
+        </div>
+      </dl>
+      <div class="stats__rate">
+        @if (stats.winRate !== null) {
+          <strong>{{ rate() }}%</strong> перемог серед зіграних партій
+        } @else {
+          Ще немає результатів
+        }
+      </div>
+    </div>
+  </section>
+  <section class="history" aria-label="Мої партії">
+    <div
+      class="history__tabs"
+      role="tablist"
+      aria-label="Участь у партіях"
+      (keydown)="navigate($event)"
+    >
+      @for (own of [true, false]; track own) {
+        <button
+          type="button"
+          role="tab"
+          [id]="own ? 'created' : 'joined'"
+          aria-controls="games-panel"
+          [attr.aria-selected]="created() === own"
+          [tabIndex]="created() === own ? 0 : -1"
+          (click)="created.set(own)"
+        >
+          {{ own ? 'Створені' : 'Приєднався' }}
+        </button>
+      }
+    </div>
+    <div
+      id="games-panel"
+      role="tabpanel"
+      [attr.aria-labelledby]="created() ? 'created' : 'joined'"
+      tabindex="0"
+    >
+      @for (group of groups(); track group.title) {
+        <h3>
+          {{ group.title }} <span>{{ group.games.length }}</span>
+        </h3>
+        <ul>
+          @for (game of group.games; track game.id) {
+            <li class="history__row">
+              <div>
+                <strong>#{{ game.code }}</strong> ·
+                <time [attr.datetime]="game.createdAt">{{
+                  game.createdAt | date: 'dd.MM.yyyy'
+                }}</time>
+                <p>
+                  Активний час {{ duration(game.activeMs) }} · Людей {{ game.humans }} · Ботів
+                  {{ game.bots }}
+                </p>
+                <b>{{ game.outcome ? labels[game.outcome] : statuses[game.status] }}</b>
+                @if (game.reason) {
+                  · {{ game.reason }}
+                }
+                @if (game.winner) {
+                  <p>
+                    Переможець — <bdi>{{ game.winner }}</bdi>
+                  </p>
+                }
+                @if (game.historyOnly) {
+                  <p>Скасовано до першого ходу. Поза статистикою.</p>
+                }
+              </div>
+              <a
+                [routerLink]="['/games', game.session]"
+                [attr.aria-label]="
+                  (game.outcome ? 'Переглянути результат' : 'Продовжити гру') +
+                  ' — Партія #' +
+                  game.code
+                "
+              >
+                {{ game.outcome ? 'Переглянути результат' : 'Продовжити гру' }}
+              </a>
+            </li>
+          } @empty {
+            <li class="history__empty">Партій немає</li>
+          }
+        </ul>
+      }
+    </div>
+  </section>
+} @else if (failed()) {
+  <p role="alert">Не вдалося завантажити історію партій.</p>
+  <button type="button" class="button button--accent" (click)="load()">Спробувати ще раз</button>
+} @else {
+  <p role="status">Завантажуємо історію партій…</p>
+}

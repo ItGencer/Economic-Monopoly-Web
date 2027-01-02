@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { pool } from './test-database.mts';
+import { profileGames } from './history.mts';
 import { enterGame, listGames, parseEntry, resolveEntry } from './game-entry.mts';
 
 async function guest() {
@@ -18,6 +19,35 @@ async function room(owner: string) {
   assert.ok(entry);
   return entry;
 }
+test('E06. Статистика за ID охоплює обидві вкладки, частка перемог не враховує скасування', async () => {
+  const id = await guest();
+  assert.deepEqual((await profileGames(pool, id)).stats, {
+    win: 0,
+    loss: 0,
+    cancelled: 0,
+    total: 0,
+    winRate: null,
+  });
+  for (const outcome of ['win', 'loss', 'cancelled', 'cancelled']) {
+    const creator = outcome === 'win' ? id : await guest();
+    const game = await room(creator);
+    if (creator !== id) await enterGame(pool, id, join(game.code));
+    await pool.query(
+      'UPDATE games SET status=$2, started_at=now(),first_turn_at=now(),ended_at=now(),owner_id=NULL WHERE id=$1',
+      [game.id, outcome === 'cancelled' ? 'cancelled' : 'finished'],
+    );
+    await pool.query(
+      "INSERT INTO game_results(game_id,participant_id,outcome,assets) SELECT game_id,id,$3,'{}' FROM game_participants WHERE game_id=$1 AND profile_id=$2",
+      [game.id, id, outcome],
+    );
+  }
+  await room(id);
+  const history = await profileGames(pool, id);
+  assert.equal(history.games.length, 5);
+  assert.equal(history.games.filter((g) => g.created).length, 2);
+  assert.deepEqual(history.stats, { win: 1, loss: 1, cancelled: 2, total: 4, winRate: 50 });
+});
+
 test('F02. Сервер перевіряє формат дії, код і складність', async () => {
   const intent = join('008251');
   assert.deepEqual(parseEntry({ ...intent, code: '#008251' }), intent);
@@ -157,5 +187,11 @@ test('F03. Після старту учасник відновлює місце 
   assert.deepEqual(await listGames(pool, b), []);
   assert.deepEqual(await resolveEntry(pool, b, game.session), { ...game, outcome: 'loss' });
   await pool.query("UPDATE games SET status='finished',ended_at=now() WHERE id=$1", [game.id]);
-  assert.deepEqual(await resolveEntry(pool, b), { ...game, outcome: 'loss' });
+  const latest = await resolveEntry(pool, b);
+  assert.ok(latest?.report);
+  const { report, ...link } = latest;
+  assert.deepEqual(link, { ...game, outcome: 'loss' });
+  assert.equal(report.rows.length, 2);
+  assert.equal(report.rows.find((row) => row.self)?.outcome, 'loss');
+  assert.doesNotMatch(JSON.stringify(report), /secret/);
 });

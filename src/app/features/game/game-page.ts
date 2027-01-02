@@ -2,11 +2,12 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, distinctUntilChanged, EMPTY, map, merge, Subject, switchMap } from 'rxjs';
 import { GameService } from './game-service';
 import type { GameEntry } from '../../../contracts/game-entry';
 import { GameSync } from './game-sync';
+import { GameReport } from './game-report';
 import { Room } from './room';
 
 @Component({
@@ -16,21 +17,13 @@ import { Room } from './room';
     '(keydown)': 'sync.activity($event)',
     '(wheel)': 'sync.activity($event)',
   },
-  imports: [DatePipe, RouterLink, Room],
+  imports: [DatePipe, Room, GameReport],
   styleUrl: './game-page.scss',
   template: `
-    <h1>{{ sync.snapshot() ? states[sync.snapshot()!.status] : 'Гра' }}</h1>
-    @if (entry()?.outcome; as outcome) {
-      <h2>Результат партії #{{ entry()?.code }}</h2>
-      <p>{{ outcomes[outcome] }}</p>
-      @if (entry()?.reason; as reason) {
-        <p>{{ reason }}</p>
-      }
-      @if (entry()?.summary; as summary) {
-        <p>{{ summary }}</p>
-      }
-      <a routerLink="/profile">До профілю</a>
+    @if (entry()?.outcome) {
+      <emw-game-report [game]="entry()!" />
     } @else {
+      <h1>{{ sync.snapshot() ? states[sync.snapshot()!.status] : 'Гра' }}</h1>
       @if (sync.snapshot(); as current) {
         @if (current.waiting) {
           <div class="game-code">
@@ -101,7 +94,6 @@ export class GamePage {
   protected readonly failed = signal(false);
   protected readonly retry = new Subject<void>();
   protected readonly copyStatus = signal('');
-  protected readonly outcomes = { win: 'Перемога', loss: 'Поразка', cancelled: 'Партію скасовано' };
   protected readonly states = {
     waiting: 'Очікування старту',
     paused: 'Очікує продовження',

@@ -5,10 +5,11 @@ import {
   playAuction,
   minimumBid,
   expireBids,
-  auctionBot,
+  auctionView,
   restoreDraw,
 } from './auction.mts';
 import { shareDraw } from './market.mts';
+import { botAuction } from './bot.mts';
 import { companies } from './room.mts';
 import { InvalidAction, projectTurn, playTurn, nextTurn } from './turn.mts';
 import { session } from './test-session.mts';
@@ -224,7 +225,14 @@ test('F30. Два загальні паси, серія не повторюєт�
   assert.equal(s.round, 2);
   assert.equal(s.phase, 'before-roll');
   nextTurn(s, 'a');
-  for (let i = 0; i < 50 && s.trade; i++) auctionBot(s, s.trade.waiting[0]!);
+  for (let i = 0; i < 50 && s.trade; i++) {
+    const actor = s.trade.waiting[0]!;
+    playAuction(
+      s,
+      actor,
+      botAuction(auctionView(s.trade, actor), actor, s.players[actor]!.balanceCents, 'medium'),
+    );
+  }
   assert.equal(s.round, 3);
   assert.equal(s.auctions!.length, 2);
   assert.ok(s.auctions!.every((r) => r.winner));

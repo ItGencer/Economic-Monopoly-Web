@@ -6,6 +6,7 @@ import type { Clock, Session } from './session.mts';
 import type { TurnRecord } from './turn.mts';
 import type { GuestProfile } from '../src/contracts/profile.ts';
 import { enterGame, listGames, parseEntry, resolveEntry } from './game-entry.mts';
+import { profileGames } from './history.mts';
 
 const cookie = '__Host-emw-guest';
 const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
@@ -210,6 +211,11 @@ export function accessApi(database: () => Pool, publish?: (gameId: string) => vo
     );
     return rows[0]?.profile_id ?? null;
   }
+  api.get('/profile/games', async (req, res) => {
+    const id = await identity(req);
+    if (!id) res.sendStatus(401);
+    else res.json(await profileGames(database(), id));
+  });
   api.get('/games', async (req, res) => {
     const profile = await identity(req);
     res.json(profile ? await listGames(database(), profile) : []);

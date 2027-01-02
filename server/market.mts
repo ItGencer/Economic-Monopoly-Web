@@ -106,6 +106,9 @@ export function buyShares(
   );
 }
 
+// F12. Та сама сума у сотих для оцінки продажу та виплати банку.
+export const buybackCents = (price: number) => price * 80;
+
 export function sellShares(s: Session, name: string, quantity: number) {
   const p = s.players[s.currentId]!,
     bank = s.bank[name],
@@ -124,7 +127,7 @@ export function sellShares(s: Session, name: string, quantity: number) {
     p.positions = p.positions.filter((position) => position !== name);
     message += 'Посаду директора втрачено. ';
   }
-  return message + credit(p, quantity * price * 80);
+  return message + credit(p, quantity * buybackCents(price));
 }
 
 export function tenderOwner(s: Session, name: string, code: string) {

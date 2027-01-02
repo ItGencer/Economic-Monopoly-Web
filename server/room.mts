@@ -2,17 +2,11 @@ import { randomInt } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Opening, RoomAction, SessionStatus } from '../src/contracts/game-sync.ts';
 import type { Data } from './db/actions.mts';
-import {
-  checkpoint,
-  completeVictory,
-  newClock,
-  roster,
-  type Seat,
-  type Session,
-} from './session.mts';
+import { checkpoint, newClock, roster, type Seat, type Session } from './session.mts';
 import { playAuction, restoreDraw } from './auction.mts';
 import { newDeck } from './chance.mts';
 import { eliminate } from './elimination.mts';
+import { archiveGame } from './history.mts';
 import { initialTurn, InvalidAction, playTurn } from './turn.mts';
 export { InvalidAction };
 
@@ -128,6 +122,7 @@ export function validAction(action: RoomAction, gameId: string) {
         typeof action.targetId === 'string' &&
         (action.reason === 'inactivity' || action.reason === 'absence')
       );
+    case 'cancel-game':
     case 'surrender':
       return action.confirmed === true;
     case 'set-ready':
@@ -168,6 +163,16 @@ export async function changeRoom(
   const session = state as Session;
   if (session.winnerId && action.type !== 'confirm-result' && action.type !== 'set-ready')
     throw new InvalidAction();
+  // F10. До старту діє тільки delete-room. Після старту зберігаємо
+  // останній активний відрізок та результати разом із версією дії.
+  if (action.type === 'cancel-game') {
+    if (!actor.owner || !action.confirmed || game.status === 'waiting') throw new InvalidAction();
+    await checkpoint(client, gameId, session, seats, now);
+    return {
+      state: await archiveGame(client, gameId, session, 'cancelled'),
+      result: { waitingId, change: action.type },
+    };
+  }
   if (action.type === 'auction') {
     const { clock, trade } = session;
     if (
@@ -207,7 +212,7 @@ export async function changeRoom(
     await checkpoint(client, gameId, session, seats, now);
     playTurn(game.status, session, actorId, action);
     if (action.type === 'confirm-result' && session.winnerId)
-      await completeVictory(client, gameId, session);
+      state = await archiveGame(client, gameId, session, 'director', session.winnerId);
     await client.query(
       'UPDATE games SET first_turn_at=clock_timestamp() WHERE id=$1 AND first_turn_at IS NULL',
       [gameId],
@@ -239,7 +244,7 @@ export async function changeRoom(
       throw new InvalidAction();
     const finished = await eliminate(client, session, seats, actor, action, connection, now);
     if (finished || game.status === 'active')
-      return { state, result: { waitingId, change: action.type } };
+      return { state: finished ?? state, result: { waitingId, change: action.type } };
   }
   const previous = state['ready'];
   if (

@@ -11,6 +11,25 @@ h1 {
   font-size: clamp(1.375rem, 9cqi, 2.25rem);
 }
 
+:host:has(emw-game-history) {
+  max-inline-size: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: t.$space-6;
+  align-items: start;
+  h1 {
+    margin: 0;
+    grid-column: 1/-1;
+  }
+  @container (width >= 52rem) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+    gap: t.$space-8;
+  }
+}
+.profile__account {
+  min-inline-size: 0;
+}
+
 .profile__identity {
   display: flex;
   gap: t.$space-3;

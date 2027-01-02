@@ -12,7 +12,7 @@ import type {
 import { membership } from './access.mts';
 import { applyAction } from './db/actions.mts';
 import { changeRoom, companies, InvalidAction, validAction } from './room.mts';
-import { botStepMs, sessionEvent, turnTimed } from './session.mts';
+import { sessionEvent, turnTimed } from './session.mts';
 import { projectTurn } from './turn.mts';
 
 interface Identity {
@@ -200,13 +200,19 @@ async function act(
     change === 'remove' ||
     change === 'leave' ||
     change === 'surrender' ||
+    change === 'cancel-game' ||
     change === 'award-loss'
   )
     return { status, version, result: { waitingId, change } };
   return { status: 'invalid' };
 }
 
-export function attachGameSync(http: HttpServer, database: () => Pool, now = Date.now) {
+export function attachGameSync(
+  http: HttpServer,
+  database: () => Pool,
+  now = Date.now,
+  autoBots = true,
+) {
   const io = new Server<GameRequests, GameEvents, never, Identity>(http, {
     serveClient: false,
     destroyUpgrade: false,
@@ -260,17 +266,19 @@ export function attachGameSync(http: HttpServer, database: () => Pool, now = Dat
     if (!session || session.runningSince === null || snapshot.status !== 'active') return;
     const bot = snapshot.participants.some((p) => p.id === session.currentId && p.bot);
     const trade = snapshot.turn?.auction;
-    const delay = trade
+    // E07.10. Віддаємо чергу іншим подіям після кожного запису.
+    // Для бота немає окремого часу очікування чи людського таймера.
+    const phase = snapshot.turn?.phase;
+    const botAction = trade
       ? trade.waiting.some((id) => snapshot.participants.some((p) => p.id === id && p.bot))
-        ? Math.min(botStepMs, trade.remainingMs ?? botStepMs)
-        : trade.remainingMs
-      : snapshot.turn?.phase === 'client-roll' || snapshot.turn?.phase === 'director-roll'
-        ? 500
-        : bot &&
-            (snapshot.turn?.phase === 'before-roll' ||
-              snapshot.turn?.phase === 'offer' ||
-              snapshot.turn?.phase === 'result')
-          ? botStepMs
+      : bot && (phase === 'before-roll' || phase === 'offer' || phase === 'result');
+    if (botAction && !autoBots) return;
+    const delay = botAction
+      ? 0
+      : trade
+        ? trade.remainingMs
+        : phase === 'client-roll' || phase === 'director-roll'
+          ? 500
           : session.remainingMs;
     if (delay === null) return;
     const deadline = session.runningSince + delay;

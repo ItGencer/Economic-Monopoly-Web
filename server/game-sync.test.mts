@@ -18,7 +18,11 @@ import { transaction } from './db/postgres.mts';
 import { attachGameSync } from './game-sync.mts';
 import { pool } from './test-database.mts';
 import { drawOrder } from './room.mts';
-import { dealStep } from './inner.mts';
+import { profileGames, report } from './history.mts';
+import { resolveEntry, listGames } from './game-entry.mts';
+import { dealStep, innerOffer } from './inner.mts';
+import { beginAuction } from './auction.mts';
+import { shareDraw } from './market.mts';
 import { imageOffer } from './image.mts';
 import { expireTurn, type Session } from './session.mts';
 import {
@@ -44,6 +48,7 @@ const games = attachGameSync(
   http,
   () => pool,
   () => time,
+  false, // Кроки бота запускаємо через tick. Таймер людини F07 працює автоматично.
 );
 let base: string;
 before(async () => {
@@ -88,8 +93,8 @@ async function seed(code: string, ...profiles: string[]) {
   return { id, session: code + '-olena' };
 }
 type Client = Socket<GameEvents, GameRequests>;
-function connect(t: TestContext, session: string, cookie: string) {
-  const socket: Client = io(base, {
+function connect(t: TestContext, session: string, cookie: string, url = base) {
+  const socket: Client = io(url, {
     auth: { session },
     extraHeaders: { cookie },
     forceNew: true,
@@ -829,6 +834,20 @@ test('F09. Остання людина здається, один бот виг�
     if (bots === 1)
       assert.equal(rows[1].participant_id, initial.participants.find((p) => p.bot)?.id);
     else assert.deepEqual(state['finish'], { winnerId: null, reason: 'Завершено без переможця' });
+    const profileId = (
+      await pool.query('SELECT created_by FROM games WHERE id=$1', [initial.gameId])
+    ).rows[0].created_by;
+    const entry = await resolveEntry(pool, profileId);
+    assert.equal(entry?.report?.rows.length, bots + 1);
+    assert.equal(
+      entry?.report?.rows.filter((r) => r.bot && r.outcome === null).length,
+      bots === 1 ? 0 : 2,
+    );
+    const history = await profileGames(pool, profileId);
+    assert.equal(history.stats.loss, 1);
+    assert.equal(history.stats.cancelled, 0);
+    if (bots === 1) assert.match(history.games[0]!.winner!, /Бот/);
+    else assert.equal(history.games[0]!.winner, null);
   }
 });
 
@@ -1874,20 +1893,21 @@ for (const mode of ['confirm', 'timeout', 'bot'] as const) {
         await perform(owner, surrender, 'invalid');
         await perform(owner, snapshot.turn!.allowed[0]!.intent);
       } else {
-        time += mode === 'bot' ? 1500 : 120000;
+        if (mode !== 'bot') time += 120000;
         assert.equal(await games.tick(id), true);
       }
       const { state, status } = await read();
       assert.equal(status, 'finished');
-      assert.equal(state.clock.since, null);
-      assert.equal(state.round, 1);
-      assert.equal(state.extraTurn, false);
-      assert.equal(state.cellResult!.finalScore!.total, 55);
+      assert.equal(state.clock, undefined);
+      assert.equal(state.pending, undefined);
+      assert.equal(state.players, undefined);
+      const finish = state['finish'] as { winnerId: string; finalScore: { total: number } };
+      assert.equal(finish.finalScore.total, 55);
       assert.equal(await games.tick(id), false);
       const rows = await results();
       assert.equal(rows.length, mode === 'bot' ? 3 : 2);
       assert.equal(rows.filter((r) => r.outcome === 'win').length, 1);
-      assert.equal(rows.find((r) => r.outcome === 'win')!.participant_id, state.winnerId);
+      assert.equal(rows.find((r) => r.outcome === 'win')!.participant_id, finish.winnerId);
       assert.equal(rows.find((r) => r.outcome === 'win')!.assets.directorCards.length, 2);
       if (mode === 'bot') assert.match(JSON.stringify(state['finish']), /Бот/);
     },
@@ -2070,25 +2090,239 @@ test('F31. Вибуття першого учасника зберігає но�
   assert.equal(state.round, 1);
 });
 
+test('E07.10 / S01. Рівень із БД визначає ставку, під час паузи немає вибору чи підтвердження', async (t) => {
+  const { owner, initial, edit, id, read, drop, open } = await startSession(t, '028001', 2, 1);
+  const bot = initial.participants.find((p) => p.bot)!.id;
+  for (const [level, stake] of [
+    ['low', 400],
+    ['medium', 1000],
+    ['high', 2000],
+  ] as const) {
+    await pool.query('UPDATE games SET bot_difficulty=$2 WHERE id=$1', [id, level]);
+    await edit((s) => {
+      s.currentId = bot;
+      s.phase = 'cell';
+      s.players[bot]!.balanceCents = 2_000_000;
+      openOffer('active', s, bot, innerOffer({ kind: 'bet', stake: 100 }));
+    });
+    assert.equal(await games.tick(id), true);
+    assert.deepEqual((await read()).state.pending?.inner, { kind: 'bet', stake });
+  }
+  async function pause() {
+    await drop(1);
+    const paused = await load(owner);
+    assert.equal(paused.status, 'paused');
+    const frozen = await read();
+    time += 600_000;
+    assert.equal(await games.tick(id), false);
+    assert.deepEqual(await read(), frozen);
+    const returned = open(1);
+    await load(returned);
+    await readyUp(owner);
+    assert.equal(await games.tick(id), false);
+    await readyUp(returned);
+    assert.equal((await load(owner)).status, 'active');
+    return returned;
+  }
+  const peer = await pause();
+  assert.equal(await games.tick(id), true);
+  const result = await read();
+  assert.equal(result.state.phase, 'result');
+  assert.ok([1_800_000, 2_400_000].includes(result.state.players[bot]!.balanceCents));
+  const released = once(games.sockets.sockets.get(peer.id!)!, 'disconnect');
+  peer.disconnect();
+  await released;
+  assert.equal((await load(owner)).status, 'paused');
+  assert.equal(await games.tick(id), false);
+  assert.deepEqual((await read()).state.cellResult, result.state.cellResult);
+});
+
+test('E07.10 / F28. Бот відповідає на торгах у чужий хід тільки після Ready, закрита сума прихована', async (t) => {
+  const { owner, ids, initial, edit, id, read, drop, open } = await startSession(t, '028002', 2, 1);
+  const bot = initial.participants.find((p) => p.bot)!.id;
+  await edit((s) => {
+    s.currentId = ids[0]!;
+    s.bank['Мандри']!.freeShares = 0;
+    s.players[bot]!.shares['Мандри'] = 1000;
+    s.players[s.currentId]!.shares['Мандри'] = 1000;
+    beginAuction(s, shareDraw(s, 'Мандри')!);
+    const trade = s.trade!;
+    trade.stage = 'closed';
+    trade.remainingMs = 120000;
+    s.phase = 'auction';
+  });
+  await drop(1);
+  assert.equal((await load(owner)).status, 'paused');
+  const frozen = await read();
+  time += 120000;
+  assert.equal(await games.tick(id), false);
+  assert.deepEqual(await read(), frozen);
+  const returned = open(1);
+  await readyUp(returned);
+  await readyUp(owner);
+  assert.equal(await games.tick(id), true);
+  assert.equal((await read()).state.trade!.bids[bot], 60750);
+  assert.deepEqual((await load(owner)).turn?.auction?.bids, {});
+  assert.equal(await games.tick(id), false);
+});
+
+test('S01. Після Ready сервер сам проводить хід бота й передає чергу людині', async (t) => {
+  const { initial, edit, id, drop, users, ids } = await startSession(t, '028003', 1, 1);
+  const bot = initial.participants.find((p) => p.bot)!.id;
+  await edit((s) => {
+    s.currentId = bot;
+    s.phase = 'cell';
+    openOffer('active', s, bot, innerOffer({ kind: 'bet', stake: 100 }));
+  });
+  await drop(0);
+  await games.tick(id);
+  const live = createServer();
+  const automatic = attachGameSync(live, () => pool);
+  t.after(async () => {
+    await automatic.close();
+  });
+  live.listen(0, '127.0.0.1');
+  await once(live, 'listening');
+  const address = live.address();
+  assert.ok(address && typeof address === 'object');
+  const owner = connect(t, '028003-olena', users[0]!.cookie, 'http://127.0.0.1:' + address.port);
+  assert.equal((await load(owner)).status, 'paused');
+  const phases: string[] = [];
+  const finished = new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Не передано чергу після ходу бота')), 5000);
+    owner.on('update', (snapshot) => {
+      if (snapshot.status !== 'active') return;
+      phases.push(snapshot.turn!.phase);
+      if (snapshot.session?.currentId === ids[0]) {
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+  });
+  await readyUp(owner);
+  await finished;
+  assert.deepEqual(phases, ['offer', 'offer', 'result', 'before-roll']);
+});
+
+const cancelGame = { type: 'cancel-game', confirmed: true } as const;
+test('F10. Тільки творець після підтвердження. До першого ходу скасування видно лише в історії', async (t) => {
+  const { owner, peer, users, id, read, results } = await startSession(t, '029001');
+  await perform(peer, cancelGame, 'invalid');
+  await perform(
+    owner,
+    { type: 'cancel-game', confirmed: false } as unknown as RoomIntent,
+    'invalid',
+  );
+  time += 3200;
+  const ended = event(peer, 'result');
+  await perform(owner, cancelGame);
+  await ended;
+  const row = await read();
+  assert.equal(row.status, 'cancelled');
+  assert.equal(row.active_ms, '3200');
+  assert.equal(row.owner_id, null);
+  assert.equal(row.state.players, undefined);
+  assert.equal(await games.tick(id), false);
+  assert.equal((await results()).length, 2);
+  for (const [i, user] of users.entries()) {
+    assert.deepEqual(await listGames(pool, user.id), []);
+    const response = await fetch(base + '/api/profile/games', { headers: { cookie: user.cookie } });
+    assert.equal(response.status, 200);
+    const history = await response.json();
+    assert.deepEqual(history.stats, { win: 0, loss: 0, cancelled: 0, total: 0, winRate: null });
+    assert.equal(history.games[0].created, i === 0);
+    assert.equal(history.games[0].historyOnly, true);
+    assert.equal(history.games[0].outcome, 'cancelled');
+    const entry = await resolveEntry(pool, user.id);
+    assert.equal(entry?.report?.rows.length, 2);
+    assert.equal(entry?.report?.rows[i]?.self, true);
+  }
+  assert.equal((await fetch(base + '/api/profile/games')).status, 401);
+  assert.equal(await report(pool, (await profile()).id, id), undefined);
+});
+
+test('F09 / F10. Скасування на паузі зберігає поразку, активи, автора й тільки активний час', async (t) => {
+  const { owner, peer, users, id, read, edit, results, drop, ids } = await startSession(
+    t,
+    '029002',
+    3,
+    1,
+  );
+  await edit((s) => {
+    s.currentId = ids[0]!;
+    s.opening.order = [...ids, s.opening.order.find((i) => !ids.includes(i))!];
+    const p = s.players[s.currentId]!;
+    p.stock = 270;
+    p.shares['Мандри'] = 1020;
+    p.positions = ['Мандри'];
+    p.tenders = ['США'];
+    Object.assign(s.bank['Мандри']!, { freeShares: 980, directorId: s.currentId, index: 4 });
+  });
+  time += 2000;
+  await perform(owner, (await load(owner)).turn!.allowed[0]!.intent);
+  await perform(owner, surrender);
+  const prior = await resolveEntry(pool, users[0]!.id);
+  assert.equal(prior?.outcome, 'loss');
+  assert.equal(prior?.report, undefined);
+  time += 3500;
+  await drop(2);
+  assert.equal((await load(peer)).status, 'paused');
+  time += 240000;
+  const before = await load(peer);
+  const cancel = {
+    ...cancelGame,
+    gameId: id,
+    actionId: randomUUID(),
+    expectedVersion: before.version,
+    waitingId: before.waiting!.id,
+  };
+  const replies = await Promise.all([send(peer, cancel), send(peer, cancel)]);
+  assert.equal(replies.filter((r) => r.status === 'applied').length, 1);
+  const final = await read();
+  assert.equal(final.active_ms, '5500');
+  assert.equal(final.status, 'cancelled');
+  assert.equal((await results()).length, 4);
+  const creator = await profileGames(pool, users[0]!.id);
+  assert.deepEqual(creator.stats, { loss: 1, win: 0, cancelled: 0, total: 1, winRate: 0 });
+  assert.equal(creator.games[0]!.created, true);
+  assert.equal(creator.games[0]!.humans, 3);
+  assert.equal(creator.games[0]!.bots, 1);
+  const successor = await profileGames(pool, users[1]!.id);
+  assert.equal(successor.games[0]!.created, false);
+  assert.deepEqual(successor.stats, { loss: 0, win: 0, cancelled: 1, total: 1, winRate: null });
+  const entry = await resolveEntry(pool, users[0]!.id);
+  assert.equal(entry?.reason, 'Добровільна здача');
+  const first = entry!.report!.rows[0]!;
+  assert.equal(first.returned, true);
+  assert.equal(first.stock, 270);
+  assert.equal(first.shares['Мандри'], 1020);
+  assert.equal(
+    Object.values(first.shares).reduce((a, b) => a + b, 0),
+    1020,
+  );
+  assert.deepEqual(first.positions, ['Мандри']);
+  assert.deepEqual(first.tenders, ['США']);
+  assert.equal(entry!.report!.rows.filter((r) => r.outcome === 'cancelled').length, 3);
+  await pool.query("UPDATE profiles SET nickname='Інше ім’я' WHERE id=$1", [users[0]!.id]);
+  assert.deepEqual(await resolveEntry(pool, users[0]!.id), entry);
+});
+
 test('DEV-20. Бот рухається й підтверджує результат на сервері без людського таймера', async (t) => {
   const { owner, ids, initial, edit, id } = await startSession(t, '020003', 1, 1);
   const bot = initial.participants.find((p) => p.bot)!.id;
   await edit((s) => {
     s.currentId = bot;
   });
-  time += 1500;
   assert.equal(await games.tick(id), true);
   const moved = await load(owner);
   assert.equal(moved.session?.remainingMs, null);
   assert.equal(moved.turn?.movement?.dice.length, 1);
   assert.deepEqual(moved.turn?.allowed, []);
-  assert.equal(await games.tick(id), false);
-  if (moved.turn?.phase === 'offer') {
-    time += 1500;
+  for (let n = 0; n < 4 && (await load(owner)).turn?.phase === 'offer'; n++) {
     assert.equal(await games.tick(id), true);
-    assert.equal((await load(owner)).turn?.phase, 'result');
   }
-  time += 1500;
+  assert.equal((await load(owner)).turn?.phase, 'result');
   assert.equal(await games.tick(id), true);
   assert.equal((await load(owner)).session?.currentId, ids[0]);
+  assert.equal(await games.tick(id), false);
 });

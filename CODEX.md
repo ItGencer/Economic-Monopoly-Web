@@ -49,6 +49,7 @@
 - [Спільна колода](server/chance.mts) використовує [20 сюжетів](server/chance-stories.mts) та [окремі фото](public/chance). [Протокол DEV-25](server/README.md#випадковість) · [Перевірки F17 та F19](docs/codex/TESTING.md#випадковість)
 - [Жеребкування й аукціони](server/auction.mts) керують чергою і ставками. [Розрахунок](server/auction-settlement.mts) передає пакети й компенсацію. [Протокол DEV-26](server/README.md#аукціони) · [Перевірки F27–F30 та S03](docs/codex/TESTING.md#аукціони)
 - [Посади й фінальні кидки](server/director.mts) визначають пріоритет компанії та шанс перемоги. [Протокол DEV-27](server/README.md#посади-та-фінал) · [Перевірки F25, F26 та S05](docs/codex/TESTING.md#посади-та-фінал)
+- [Стратегії ботів](server/bot.mts) вибирають наміри для спільних правил ходу й торгів. [Параметри DEV-28](server/README.md#стратегії-ботів) · [Перевірки E07.10, M01 та S01](docs/codex/TESTING.md#стратегії-ботів)
 - [tsconfig.json](tsconfig.json) задає спільні перевірки для застосунку й тестів. [Протокол](docs/codex/TESTING.md) описує перевірку типів, шаблонів та імпортів.
 - [Документація інтерфейсу](doc/README.md) веде до правил, перевірок і специфікації. [Журнал рішень](docs/codex/DECISIONS.md) пояснює межі проєкту.
 

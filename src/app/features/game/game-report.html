@@ -1,0 +1,76 @@
+@let entry = game();
+<header class="report__title">
+  <div>
+    <h1>Результат партії #{{ entry.code }}</h1>
+    @if (entry.report; as report) {
+      <time [attr.datetime]="report.createdAt">{{ report.createdAt | date: 'dd.MM.yyyy' }}</time>
+      · Активний час {{ duration(report.activeMs) }}
+    }
+  </div>
+  @if (entry.outcome; as outcome) {
+    <strong class="report__outcome"><small>Ваш результат</small>{{ outcomes[outcome] }}</strong>
+  }
+</header>
+@if (winner(); as player) {
+  <p class="report__winner">
+    Переможець — <bdi>{{ player.name }}</bdi> {{ player.bot ? '(Бот)' : '' }}
+  </p>
+}
+@if (entry.summary) {
+  <p>{{ entry.summary }}</p>
+}
+@if (!entry.report && entry.reason && entry.reason !== entry.summary) {
+  <p>{{ entry.reason }}</p>
+}
+@if (entry.report) {
+  <table>
+    <caption>
+      Підсумкові активи
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">Учасник</th>
+        <th scope="col">Результат</th>
+        <th scope="col">Баланс</th>
+        <th scope="col">Борг</th>
+        <th scope="col">Імідж</th>
+        <th scope="col">Акції</th>
+        <th scope="col">Посади</th>
+        <th scope="col">Тендери</th>
+        <th scope="col">Запас</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row.seat) {
+        <tr [class.report__self]="row.self">
+          <th scope="row">
+            {{ row.seat }}. <bdi>{{ row.name }}</bdi>
+            {{ row.bot ? '(Бот)' : row.self ? '(Ви)' : '' }}
+          </th>
+          <td class="report__result">
+            <span>Результат</span>
+            <div>
+              <b>{{ row.outcome ? outcomes[row.outcome] : 'Без переможця' }}</b>
+              @if (row.reason) {
+                <small>{{ row.reason }}</small>
+              }
+              @if (row.returned) {
+                <small>Активи повернено банку</small>
+              }
+            </div>
+          </td>
+          <td><span>Баланс</span>{{ money(row.balanceCents) }}</td>
+          <td><span>Борг</span>{{ money(row.debtCents) }}</td>
+          <td><span>Імідж</span>{{ row.image > 0 ? '+' : '' }}{{ row.image }}</td>
+          <td><span>Акції</span>{{ row.packages.join(', ') || '—' }}</td>
+          <td><span>Посади</span>{{ row.positions.join(', ') || '—' }}</td>
+          <td><span>Тендери</span>{{ row.tenders.join(', ') || '—' }}</td>
+          <td><span>Запас</span>{{ row.stock }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+} @else {
+  <p>Після завершення партії тут буде таблиця всіх учасників.</p>
+}
+<a class="button button--accent" routerLink="/profile">До профілю</a>

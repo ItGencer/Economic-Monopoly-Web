@@ -1,5 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { auctionBot, expireBids } from './auction.mts';
+import { auctionView, expireBids, playAuction } from './auction.mts';
+import { botAuction, botTurn, type Difficulty } from './bot.mts';
+import { archiveGame } from './history.mts';
 import type { ChanceDeck } from './chance.mts';
 import type { Pool, PoolClient } from 'pg';
 import type { Circle, Opening, SessionView } from '../src/contracts/game-sync.ts';
@@ -139,46 +141,6 @@ export function expireTurn(state: Session, draw = (count: number) => randomInt(c
   if ((clock.idle[currentId] ?? 0) >= 600_000) clock.inactiveId = currentId;
 }
 
-// F26 / S05. Фінал закриваємо в транзакції підтвердження або пропуску.
-// Попередні поразки вибулих не перезаписуємо, новий раунд не запускаємо.
-export async function completeVictory(client: PoolClient, gameId: string, s: Session) {
-  const winner = s.winnerId;
-  const score = s.cellResult?.finalScore;
-  if (!winner || !score?.won || s.currentId !== winner) return;
-  const {
-    rows: [row],
-  } = await client.query<{ name: string }>(
-    `SELECT coalesce(n.nickname,p.bot_name || ' (Бот)') AS name FROM game_participants p
-      LEFT JOIN profiles n ON n.id=p.profile_id WHERE p.game_id=$1 AND p.id=$2`,
-    [gameId, winner],
-  );
-  const reason =
-    'Генеральний директор — ' +
-    row!.name +
-    '. ' +
-    score.rolls.map((r) => r.company + ' ' + r.die + ' × ' + r.index).join(' + ') +
-    ' = ' +
-    score.total +
-    '.';
-  s['finish'] = { winnerId: winner, reason, finalScore: score };
-  s.clock.since = null;
-  for (const [id, p] of Object.entries(s.players)) {
-    const directorCards = Object.entries(s.bank).flatMap(([company, office]) =>
-      office.directorId === id ? [{ company, index: office.index }] : [],
-    );
-    await client.query(
-      'INSERT INTO game_results(game_id,participant_id,outcome,assets) VALUES ($1,$2,$3,$4)',
-      [gameId, id, id === winner ? 'win' : 'loss', { ...p, directorCards }],
-    );
-  }
-  await client.query(
-    "UPDATE games SET status='finished',ended_at=clock_timestamp(),owner_id=NULL WHERE id=$1",
-    [gameId],
-  );
-}
-
-// S02. До DEV-28 бот вибирає серед дозволених варіантів без стратегії.
-export const botStepMs = 1500;
 type Event = { type: 'connect' | 'disconnect' | 'activity'; actor: string } | { type: 'tick' };
 export function sessionEvent(
   pool: Pool,
@@ -190,8 +152,13 @@ export function sessionEvent(
   return transaction(pool, async (client) => {
     const {
       rows: [row],
-    } = await client.query<{ state: Session; version: number; status: string }>(
-      `SELECT v.state,v.version,g.status FROM game_versions v JOIN games g ON v.game_id=g.id
+    } = await client.query<{
+      state: Session;
+      version: number;
+      status: string;
+      bot_difficulty: Difficulty;
+    }>(
+      `SELECT v.state,v.version,g.status,g.bot_difficulty FROM game_versions v JOIN games g ON v.game_id=g.id
  WHERE g.id=$1 AND g.status IN ('active','paused') FOR UPDATE OF v,g`,
       [gameId],
     );
@@ -211,19 +178,16 @@ export function sessionEvent(
       clock.since !== null &&
       timed(state, seats) &&
       now >= clock.since + clock.remainingMs;
+    // S01 / E07.10. Кожний крок проходить нову перевірку після блокування
+    // версії. Уже запланований виклик не може продовжити гру на паузі.
+    const tick = event.type === 'tick' && active && clock.since !== null;
     const botStep =
-      event.type === 'tick' &&
-      active &&
-      clock.since !== null &&
-      now >= clock.since + botStepMs &&
+      tick &&
+      !state.trade &&
       seats.some((s) => s.id === state.currentId && s.bot_name !== null) &&
       (state.phase === 'before-roll' || state.phase === 'offer' || state.phase === 'result');
     const botConfirm = botStep && state.phase === 'result';
-    const bankStep =
-      event.type === 'tick' &&
-      active &&
-      clock.since !== null &&
-      (state.phase === 'client-roll' || state.phase === 'director-roll');
+    const bankStep = tick && (state.phase === 'client-roll' || state.phase === 'director-roll');
     const trade = state.trade;
     const bidDue =
       active &&
@@ -231,12 +195,9 @@ export function sessionEvent(
       trade &&
       trade.remainingMs !== null &&
       now >= clock.since + trade.remainingMs;
-    const botBid =
-      event.type === 'tick' && active && clock.since !== null && now >= clock.since + botStepMs
-        ? trade?.waiting.find((id) =>
-            seats.some((seat) => seat.id === id && seat.bot_name !== null),
-          )
-        : undefined;
+    const botBid = tick
+      ? trade?.waiting.find((id) => seats.some((seat) => seat.id === id && seat.bot_name !== null))
+      : undefined;
     if (event.type === 'tick' && !due && !botStep && !bankStep && !bidDue && !botBid) return false;
     if (
       event.type === 'activity' &&
@@ -258,20 +219,24 @@ export function sessionEvent(
       return false;
     await checkpoint(client, gameId, state, seats, now);
     if (bidDue) expireBids(state);
-    else if (botBid && !missing.length) auctionBot(state, botBid);
+    else if (botBid && !missing.length) {
+      const intent = botAuction(
+        auctionView(trade!, botBid),
+        botBid,
+        state.players[botBid]!.balanceCents,
+        row.bot_difficulty,
+      );
+      playAuction(state, botBid, intent);
+    }
     if (bankStep && !missing.length) {
       if (state.phase === 'director-roll') finishDirector(state);
       else finishClientSale(state);
     }
     if (botStep && !missing.length) {
-      if (state.phase === 'offer' && state.pending) {
-        autoOption(state);
-      } else {
-        const intent =
-          state.phase === 'before-roll'
-            ? { type: 'roll' as const, stepId: state.rollId ?? 'initial' }
-            : { type: 'confirm-result' as const, stepId: state.cellResult!.id };
-        playTurn('active', state, state.currentId, intent);
+      const actor = state.currentId;
+      const intent = botTurn(state, actor, state.players[actor]!, row.bot_difficulty);
+      playTurn('active', state, actor, intent);
+      if (intent.type === 'roll' || intent.type === 'sell-shares') {
         await client.query(
           'UPDATE games SET first_turn_at=clock_timestamp() WHERE id=$1 AND first_turn_at IS NULL',
           [gameId],
@@ -297,8 +262,9 @@ export function sessionEvent(
       clock.offline[person.id] = { since: now, eligibleAt: Math.round(deadline!.ms) };
       if (state.ready) delete state.ready[person.id];
     }
+    let saved: Data = state;
     if (state.winnerId && (due || (botConfirm && !missing.length))) {
-      await completeVictory(client, gameId, state);
+      saved = await archiveGame(client, gameId, state, 'director', state.winnerId);
     } else if (active && (recovery || missing.length || clock.inactiveId)) {
       clock.since = null;
       clock.reason = clock.inactiveId ? 'inactivity' : 'disconnect';
@@ -314,7 +280,10 @@ export function sessionEvent(
         actionId: 'system:' + randomUUID(),
         expectedVersion: row.version,
       },
-      { state, result: { event: event.type, ...(due ? { timeout: state['lastTimeout']! } : {}) } },
+      {
+        state: saved,
+        result: { event: event.type, ...(due ? { timeout: state['lastTimeout']! } : {}) },
+      },
     );
     return true;
   });

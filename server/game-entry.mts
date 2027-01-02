@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { EntryReply, EntryRequest, GameEntry, GameLink } from '../src/contracts/game-entry.ts';
 import { transaction } from './db/postgres.mts';
+import { report } from './history.mts';
 
 const active =
   "g.status IN ('waiting','active','paused') AND p.eliminated_at IS NULL AND r.outcome IS NULL";
@@ -32,6 +33,10 @@ export async function resolveEntry(pool: Pool, profile: string, session?: string
   const entry = rows[0];
   if (entry && !entry.reason) delete entry.reason;
   if (entry && !entry.summary) delete entry.summary;
+  if (entry?.outcome) {
+    const final = await report(pool, profile, entry.id);
+    if (final) entry.report = final;
+  }
   return entry ?? null;
 }
 

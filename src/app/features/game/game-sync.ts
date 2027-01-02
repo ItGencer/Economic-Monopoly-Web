@@ -169,7 +169,10 @@ export class GameSync {
       this.status() !== 'connected' ||
       this.saving() ||
       !current ||
-      (!current.waiting && intent.type !== 'surrender' && !('stepId' in intent))
+      (!current.waiting &&
+        intent.type !== 'surrender' &&
+        intent.type !== 'cancel-game' &&
+        !('stepId' in intent))
     )
       return;
     if (
@@ -219,7 +222,11 @@ export class GameSync {
       const reply = await socket.timeout(8000).emitWithAck('action', this.pending);
       if (this.generation !== generation) return;
       this.saving.set(false);
-      if (reply.status === 'result' || (reply.status === 'applied' && intent.type === 'surrender'))
+      if (
+        reply.status === 'result' ||
+        (reply.status === 'applied' &&
+          (intent.type === 'surrender' || intent.type === 'cancel-game'))
+      )
         return this.deny('result');
       if (reply.status === 'closed' || (reply.status === 'applied' && intent.type === 'leave'))
         return this.deny('closed');
